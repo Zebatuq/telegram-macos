@@ -57,7 +57,7 @@ extension PlatformFiles {
         return handle == INVALID_HANDLE_VALUE ? nil : handle
     }
 
-    private static func retrying<R>(_ body: () -> R?, whenDenied: Bool = false) -> R? {
+    static func retrying<R>(_ body: () -> R?, whenDenied: Bool = false) -> R? {
         for attempt in 1 ... attempts {
             if let result = body() { return result }
             let error = Int32(bitPattern: GetLastError())

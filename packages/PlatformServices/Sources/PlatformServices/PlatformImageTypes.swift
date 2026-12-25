@@ -38,7 +38,7 @@ package func mediaFileExtensions(for parent: String) -> [String] {
 
 private let mediaTypes: [(identifier: String, parent: String, extensions: [String])] = [
     ("public.image", "public.data", []),
-    ("public.jpeg", "public.image", ["jpg", "jpeg", "jpe"]),
+    ("public.jpeg", "public.image", ["jpg", "jpeg", "jpe", "jfif"]),
     ("public.png", "public.image", ["png"]),
     ("public.heic", "public.image", ["heic"]),
     ("public.heif", "public.image", ["heif"]),

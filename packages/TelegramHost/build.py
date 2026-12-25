@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import hashlib
 import os
 import platform
 import shutil
@@ -18,6 +19,12 @@ HELPERS = {"DocumentXPC": ["DocumentService", "DocumentFastService"], "ImageDeco
 
 def run(*command, cwd=PACKAGE, output=None, **environment):
     return subprocess.run([str(part) for part in command], cwd=cwd, env=os.environ | environment, check=True, stdout=output, encoding="utf-8").stdout
+
+
+def scratch_path(system, root=ROOT, home=None):
+    if system != "Windows":
+        return root / PACKAGE.relative_to(ROOT) / ".build"
+    return (home or Path.home()) / ".tg" / hashlib.sha256(str(root).lower().encode()).hexdigest()[:6]
 
 
 def call_engine(system, jobs):
@@ -47,8 +54,9 @@ def main():
     parser.add_argument("--configuration", choices=("debug", "release"), default="debug")
     parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     parser.add_argument("--test", action="store_true", help="also run the tests")
-    options = parser.parse_args()
     system = platform.system()
+    parser.add_argument("--scratch-path", type=Path, default=scratch_path(system), help="the folder of the build (default: %(default)s); keep it under 35 characters on Windows, because the link command names it once for each target")
+    options = parser.parse_args()
     if system not in ("Linux", "Windows"):
         sys.exit("The window of this app is ready on Linux and Windows only")
     if not options.engine or not (options.engine / "Package.swift").is_file():
@@ -59,7 +67,7 @@ def main():
     library = WINDOW / "target/release"
     calls = call_engine(system, options.jobs)
     folders = {"TELEGRAM_ENGINE": str(engine), "LOOM_HOST_LIBRARY": library.as_posix(), "CLIENT_CALLS_LIBRARY": calls.as_posix()}
-    flags = ["--configuration", options.configuration, "--jobs", options.jobs]
+    flags = ["--configuration", options.configuration, "--jobs", options.jobs, "--scratch-path", options.scratch_path.resolve()]
     if system == "Windows":
         shutil.copyfile(library / "loom_gpui.dll.lib", library / "loom_gpui.lib")
         flags += ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"]

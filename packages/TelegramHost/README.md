@@ -35,7 +35,7 @@ packages/TelegramHost/build.py --engine <folder> --test
 packages/TelegramHost/.build/debug/Telegram
 ```
 
-On Windows run the script with `python`. It prints where `Telegram.exe` is: SwiftPM can't make the link `.build/debug` there without extra rights. Take the Swift toolchain without assertions, as the engine's README says; the usual one stops while it compiles `TelegramCoreBackend`.
+On Windows run the script with `python`. It prints where `Telegram.exe` is. Each checkout has its own build folder in `%USERPROFILE%\.tg` there, not `.build`: the link command names the folder once for each of its 280 targets, and Windows takes no command over 32,767 characters. `--scratch-path` sets another one; keep it under 35 characters. Delete it together with the checkout. Take the Swift toolchain without assertions, as the engine's README says; the usual one stops while it compiles `TelegramCoreBackend`.
 
 PDF files get no preview outside the Mac yet, and a GIF can't be sent as a film: nothing there draws the one or writes the other.
 

@@ -113,7 +113,7 @@ public enum AppHooks {
         DateUtils.setDateLocalizationFunc { _NSLocalizedString($0) }
     }
 
-    public static func install(account: @escaping () -> (any AppAccountContext)?, appUpdateState: @escaping () -> Signal<Value?, NoError>? = { nil }) {
+    public static func install(account: @escaping () -> (any AppAccountContext)?) {
         TelegramThemeHooks.prepareChange = ThemeDissolve.prepare(in:animated:intoDark:bubbled:)
         PeerMediaUIHooks.install(peerMediaHooks())
         PeerPickerHooks.install(peerPickerHooks())
@@ -139,7 +139,7 @@ public enum AppHooks {
             LoomScreens.present("translate.modal", context: context, state: ["from": .string(from ?? ""), "toLang": .string(appAppearance.languageCode), "text": .string(draft.inputText)], native: ["entities": draft.messageTextEntities(), "draft": draft, "onUse": onUse, "analyticsContext": analyticsContext], window: window)
         }
         installNews()
-        installSettings(appUpdateState: appUpdateState)
+        installSettings()
         register(.articleData, or: nil) { context, article in
             context.loomAppData.article(InstantPageStoredState.self) { [weak article] source, widths, update in
                 article?.subscribe(source, widths: widths, update: update) ?? {}

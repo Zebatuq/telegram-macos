@@ -53,18 +53,15 @@ public struct SettingsHooks {
     public let executeInAppLink: (AboutInAppLink) -> Void
     public let resolveInstantViewUrl: (Account, String) -> Signal<SettingsSearchInAppLinkValue, NoError>
     public let instantViewInAppLink: (String, TelegramMediaWebpage, String?) -> SettingsSearchInAppLinkValue
-    public let appUpdateState: () -> Signal<Value?, NoError>?
 
     public init(themePreviewPNG: @escaping (ColorPalette, Wallpaper, TableBackgroundMode) -> Data?,
                 executeInAppLink: @escaping (AboutInAppLink) -> Void,
                 resolveInstantViewUrl: @escaping (Account, String) -> Signal<SettingsSearchInAppLinkValue, NoError>,
-                instantViewInAppLink: @escaping (String, TelegramMediaWebpage, String?) -> SettingsSearchInAppLinkValue,
-                appUpdateState: @escaping () -> Signal<Value?, NoError>?) {
+                instantViewInAppLink: @escaping (String, TelegramMediaWebpage, String?) -> SettingsSearchInAppLinkValue) {
         self.themePreviewPNG = themePreviewPNG
         self.executeInAppLink = executeInAppLink
         self.resolveInstantViewUrl = resolveInstantViewUrl
         self.instantViewInAppLink = instantViewInAppLink
-        self.appUpdateState = appUpdateState
     }
 
     public private(set) static var shared = placeholder
@@ -82,7 +79,7 @@ public struct SettingsHooks {
         .complete()
     }, instantViewInAppLink: { _, _, _ in
         SettingsSearchPlaceholderInAppLink()
-    }, appUpdateState: { nil })
+    })
 }
 
 private struct SettingsSearchPlaceholderInAppLink: SettingsSearchInAppLinkValue {

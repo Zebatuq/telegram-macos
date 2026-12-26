@@ -229,7 +229,6 @@ public struct ChatHistoryUIHooks {
         return makeForwardMessagesObject(context, messages, album, lookup, origin)
     }
 
-    public var checkForUpdates: () -> Void = {}
     public var messageNewReactions: (Message, UpdateMessageReaction, Bool) -> [UpdateMessageReaction] = { _, _, _ in [] }
     public var makeReactionsWindow: (any AccountContextProtocol, PeerId, [ChatHistoryEmojiSelectedItem], ChatReactionPicker, @escaping (StickerPackItem, NSRect?) -> Void, ((StickerPackItem, NSRect?) -> Void)?) -> (ObjectIdentifier) -> Void = { _, _, _, _, _, _ in { _ in } }
     public var wallet: Any?

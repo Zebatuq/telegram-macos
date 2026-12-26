@@ -81,7 +81,7 @@ private enum AppActionHandlers {
 }
 
 func installAppActions() {
-    AppHooks.install(account: { appDelegate?.currentApplicationContext?.context }, appUpdateState: loomAppUpdateState)
+    AppHooks.install(account: { appDelegate?.currentApplicationContext?.context })
     var navigation = AppHooks.featureNavigation
     navigation.isEmptyChatController = isEmptyChatPane
     navigation.emptyChatTakesTyping = { PluginMount.emptyPane($0)?.page?.takeTyping() ?? false }

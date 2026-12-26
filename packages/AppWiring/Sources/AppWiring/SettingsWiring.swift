@@ -49,12 +49,12 @@ func previewEntry(_ message: Message, bubbled: Bool) -> ChatHistoryEntry {
     .MessageEntry(message, MessageIndex(message), true, bubbled ? .bubble : .list, .Full(rank: nil, rankType: .none, header: .normal), nil, ChatHistoryEntryData(nil, MessageEntryAdditionalData(), .defaultSettings))
 }
 
-func installSettings(appUpdateState: @escaping () -> Signal<Value?, NoError>?) {
+func installSettings() {
     var hooks = SettingsHooks(themePreviewPNG: { Platform.current.pngData(AppTheme.preview($0, wallpaper: $1, backgroundMode: $2)) }, executeInAppLink: { link in
         if let link = link as? inAppLink { execute(inapp: link) }
     }, resolveInstantViewUrl: { account, url in
         resolveInstantViewUrl(account: account, url: url) |> map { $0 as SettingsSearchInAppLinkValue }
-    }, instantViewInAppLink: { inAppLink.instantView(link: $0, webpage: $1, anchor: $2) }, appUpdateState: appUpdateState)
+    }, instantViewInAppLink: { inAppLink.instantView(link: $0, webpage: $1, anchor: $2) })
     hooks.makeDrawnChatPreview = { context, accent in
         let interaction = ChatInteraction(chatLocation: .peer(accent ? PeerId(0) : context.peerId), context: context, isLogInteraction: !accent, disableSelectAbility: true)
         return ChatLoomAppearancePreview(interaction: interaction, layout: accent ? .accent : .settings)

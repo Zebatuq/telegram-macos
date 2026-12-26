@@ -178,6 +178,11 @@ test "Save returns the exported file once" {
     expectCall("ui.done", count: 1)
 }
 
+test "A pasted picture that can't be opened says so" {
+    handle("pasteFailed")
+    expectCall("ui.toast", args: ["Telegram couldn’t open this photo or video."], count: 1)
+}
+
 test "Cut-out returns the transparent file" {
     handle("cutoutApplied", args: ["file:///tmp/cutout.png"])
     expectCall("ui.done", args: ["file:///tmp/cutout.png"], count: 1)

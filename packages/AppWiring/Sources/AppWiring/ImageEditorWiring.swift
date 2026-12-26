@@ -43,7 +43,7 @@ private func makePreviewPaintEditor(_ request: PreviewSenderPaintRequest) -> Loo
                 subscription.add(preview.start(next: { if !finished { request.updatePreview($0) } }))
             }
             subscription.add(request.analyticsContext.preservingPresentation(new).start(next: { result in
-                guard case let .success(new) = result, isCurrent() else {
+                guard let new = result, isCurrent() else {
                     if request.retryEditing() { completion(false) }
                     return
                 }

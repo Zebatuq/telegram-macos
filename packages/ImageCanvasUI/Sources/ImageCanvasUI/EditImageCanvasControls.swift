@@ -18,7 +18,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
     private var layers: [String: EditedImageData.Image] = [:]
     private var preview: LoomPixelImage
     private var saves = PhotoEditSession<Value?>()
-    private let output = MetaDisposable(), clipboard = MetaDisposable()
+    private let output = MetaDisposable()
     private weak var screen: LoomScreenController?
     private var context: (any AccountContextProtocol)?
     private var cutout = false
@@ -28,6 +28,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
     private var edits: Atomic<(any Equatable)?>?
     private var confirm: ((Signal<URL, NoError>, @escaping () -> Void) -> Void)?
     private var allowsAnimation = false
+    private var held: [Value]?
 
     convenience init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let environment = arguments.environment, let image: LoomPixelImage = arguments.native("image"), let url: URL = arguments.native("url") else { return nil }
@@ -52,11 +53,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
                         "x": .double(item.rect.minX), "y": .double(item.rect.minY), "w": .double(item.rect.width), "h": .double(item.rect.height)]
             })
         }
-        func stack(_ actions: [EditedImageData.UndoRedoAction]) -> Value {
-            .list(actions.map { action in
-                switch action { case let .images(values, selected): return ["items": items(values), "selected": id(selected)] }
-            })
-        }
+        func stack(_ edits: [EditedImageData.Edit]) -> Value { .list(edits.map { ["items": items($0.images), "selected": id($0.selected)] }) }
         let angle = data.angle
         var state: [String: Value] = ["sourceWidth": .int(image.width), "sourceHeight": .int(image.height),
             "undoStack": stack(data.undo), "redoStack": stack(data.redo), "items": items(data.images), "selectedItem": id(data.selectedImage),
@@ -77,7 +74,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
         render()
     }
 
-    deinit { output.dispose(); clipboard.dispose() }
+    deinit { output.dispose() }
 
     private func render() {
         let choice = saves.choose()
@@ -105,7 +102,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
                   let w = r["w"]?.asFiniteDouble, let h = r["h"]?.asFiniteDouble, w > 0, h > 0 else { return nil }
             return CGRect(x: x, y: y, width: w, height: h)
         }
-        func selection(_ value: LoomRecord) -> ([EditedImageData.Image], AnyHashable?) {
+        func selection(_ value: LoomRecord) -> EditedImageData.Edit {
             let items = (value["items"]?.asList ?? []).compactMap { item -> EditedImageData.Image? in
                 guard case let .record(row) = item, var layer = layers[row["id"]?.text ?? ""], let frame = rect(item),
                       let mx = row["mx"]?.asFiniteDouble, let my = row["my"]?.asFiniteDouble else { return nil }
@@ -113,13 +110,12 @@ final class ImageCanvasHost: LoomBoundLibrary {
                 layer.multiplier = CGSize(width: mx, height: my)
                 return layer
             }
-            return (items, layers[value["selected"]?.text ?? ""]?.stableId)
+            return .init(images: items, selected: layers[value["selected"]?.text ?? ""]?.stableId)
         }
-        func stack(_ name: String) -> [EditedImageData.UndoRedoAction] {
+        func stack(_ name: String) -> [EditedImageData.Edit] {
             (fields[name]?.asList ?? []).compactMap { value in
                 guard case let .record(row) = value else { return nil }
-                let (images, selected) = selection(row)
-                return .images(images, selected)
+                return selection(row)
             }
         }
         guard let frame = rect(fields["rect"]),
@@ -128,7 +124,8 @@ final class ImageCanvasHost: LoomBoundLibrary {
         data.orientation = ["right": .right, "down": .down, "left": .left][fields["orientation"]?.text ?? ""]
         data.dimensions = fields["dimensions"]?.text ?? "none"
         data.isHorizontalFlipped = fields["isHorizontalFlipped"]?.isTruthy == true
-        (data.images, data.selectedImage) = selection(fields)
+        let shown = selection(fields)
+        (data.images, data.selectedImage) = (shown.images, shown.selected)
         data.undo = stack("undo")
         data.redo = stack("redo")
         return (rect(fields["crop"]) ?? frame, CGSize(width: width, height: height))
@@ -179,7 +176,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
         output.set((signal |> take(1) |> deliverOnMainQueue).start(next: { [weak self] result in
             guard let self, self.saves.isRunning(save) else { return }
             self.status(["isExporting": false])
-            guard case let .success(url) = result, self.saves.isCurrent(save, with: self.revision) else {
+            guard let url = result, self.saves.isCurrent(save, with: self.revision) else {
                 self.saves.cancelSave()
                 self.fail()
                 return
@@ -199,21 +196,37 @@ final class ImageCanvasHost: LoomBoundLibrary {
         }))
     }
 
+    private func perform(_ command: Value) {
+        guard held == nil || command == "cancel" else { held?.append(command); return }
+        switch command {
+        case "cancel": saves.cancelSave()
+        case "paste": paste()
+        default: surface.handle("canvasCommand", [command])
+        }
+    }
+
     private func paste() {
-        let request = AppAction<PlatformPasteboard, Signal<[URL], NoError>>("avatarEditor.pasteboardUrls")
-        guard let context, let urls = AppActions.perform(request, context, Platform.current.pasteboard) else { return }
-        clipboard.set((urls |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> map { urls in
-            urls.compactMap { url in isolatedEditorImage(contentsOf: url).map { (url, $0) } }
-        } |> deliverOnMainQueue).start(next: { [weak self] decoded in
-            guard let self, !self.saves.isClosed else { return }
-            let items = decoded.map { url, image -> Value in
-                let id = arc4random64(), key = String(id)
-                self.layers[key] = .init(url: url, image: image, stableId: id, rect: .zero, multiplier: .zero, rotation: 0)
-                return ["id": .string(key), "image": .string("canvas:item:" + key), "width": .int(image.width), "height": .int(image.height),
-                        "tx": .double(.random(in: 0..<1)), "ty": .double(.random(in: 0..<1))]
+        let board = Platform.current.pasteboard, files = board.pasteboardItems.compactMap(\.fileURL)
+        let picture = files.isEmpty && isolatedImagePasteboardHasImage(board) ? [isolatedImagePasteboardData(board)?.data] : nil
+        held = []
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let decode = { (data: Data?) in data.flatMap { isolatedCGImage(data: $0, maxPixelSize: 2560, preservingSourceColorSpace: true, preservingSourceBitDepth: true) } }
+            let decoded = picture?.map(decode) ?? files.filter(isImportableImageFile).prefix(10).map { decode(isolatedImageData(contentsOf: $0)) }
+            DispatchQueue.main.async {
+                guard let self, !self.saves.isClosed else { return }
+                let items = decoded.compactMap { $0 }.map { image -> Value in
+                    let id = arc4random64(), key = String(id)
+                    self.layers[key] = .init(image: image, stableId: id, rect: .zero, multiplier: .zero)
+                    return ["id": .string(key), "image": .string("canvas:item:" + key), "width": .int(image.width), "height": .int(image.height),
+                            "tx": .double(.random(in: 0..<1)), "ty": .double(.random(in: 0..<1))]
+                }
+                self.surface.handle("insertImages", [.list(items)])
+                let isComplete = items.count == decoded.count, commands = (self.held ?? []).filter { isComplete || $0 != "save" }
+                if !isComplete { self.screen?.handle("pasteFailed") }
+                self.held = nil
+                commands.forEach(self.perform)
             }
-            self.surface.handle("insertImages", [.list(items)])
-        }))
+        }
     }
 
     private func attach(_ next: HandlerWindow?) {
@@ -239,12 +252,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
             "elementsHidden": false, "isExporting": false, "paintingCount": .int(data.paintings.count), "entityCount": .int(data.entities.count), "dimensions": .string(data.dimensions)]
         let libraries = LoomLibraries([LoomTelegramLibraries.imageCanvas])
         libraries.bindAction("imageCanvas.perform") { [weak self] (command: Value, _: LoomCall) in
-            guard let self, !self.saves.isClosed else { return }
-            switch command {
-            case "cancel": self.saves.cancelSave()
-            case "paste": self.paste()
-            default: self.surface.handle("canvasCommand", [command])
-            }
+            if let self, !self.saves.isClosed { self.perform(command) }
         }
         screen.libraries = libraries
         screen.media = { [weak self] element, _ in
@@ -263,7 +271,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
             guard event == "canvasOutput", args.count == 2, case let .record(edit) = args[1], let (crop, size) = self.read(edit) else { return }
             switch args[0] {
             case "copy":
-                if let layer = self.data.images.first(where: { $0.stableId == self.data.selectedImage }) { Platform.current.pasteboard.write(fileURLs: [layer.url], images: [PlatformImage(layer.image)]) }
+                if let layer = self.data.images.first(where: { $0.stableId == self.data.selectedImage }) { Platform.current.pasteboard.copyImage(PlatformImage(layer.image)) }
             case "save": self.export(crop, size)
             case "openDraw": self.present("openDraw", crop: crop)
             case "openCutout" where self.cutout: self.present("openCutout", crop: crop)
@@ -278,7 +286,6 @@ final class ImageCanvasHost: LoomBoundLibrary {
     func close() {
         guard saves.close() else { return }
         output.dispose()
-        clipboard.dispose()
         attach(nil)
     }
 }

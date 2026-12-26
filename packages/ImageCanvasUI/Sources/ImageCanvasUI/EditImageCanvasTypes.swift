@@ -68,33 +68,23 @@ public struct EditImageCanvasOptions {
     public var pickStoryLocation: ((HandlerWindow, EditImageCanvasLocation?, @escaping (EditImageCanvasLocation) -> Void) -> Void)?
     public var pickStoryLink: ((HandlerWindow, EditImageCanvasLink?, @escaping (EditImageCanvasLink) -> Void) -> Void)?
     public var makeStoryReactionPicker: ((EditImageCanvasReaction, @escaping (EditImageCanvasReaction) -> Void) -> LoomScreenController?)?
-    public var maximumStoryLinks: Int
-    public var maximumStoryReactions: Int
+    public var maximumStoryLinks = 3
+    public var maximumStoryReactions = 1
     public var onCancelled: (() -> Void)?
     public var exportImage: (([EditImageDrawTouch], [EditImageCanvasEntity], @escaping () -> Bool, @escaping (Bool) -> Void) -> Disposable)?
     public var alone: Bool
     public var analyticsContext: AnalyticsContext?
 
     public init(
-        initialTool: EditImageCanvasInitialTool? = nil,
         embeddedInStory: Bool = false,
         storyPreviewFrame: ((CGSize) -> CGRect)? = nil,
-        pickStoryLocation: ((HandlerWindow, EditImageCanvasLocation?, @escaping (EditImageCanvasLocation) -> Void) -> Void)? = nil,
-        pickStoryLink: ((HandlerWindow, EditImageCanvasLink?, @escaping (EditImageCanvasLink) -> Void) -> Void)? = nil,
-        maximumStoryLinks: Int = 3,
-        maximumStoryReactions: Int = 1,
         onCancelled: (() -> Void)? = nil,
         exportImage: (([EditImageDrawTouch], [EditImageCanvasEntity], @escaping () -> Bool, @escaping (Bool) -> Void) -> Disposable)? = nil,
         alone: Bool = false,
         analyticsContext: AnalyticsContext? = nil
     ) {
-        self.initialTool = initialTool
         self.embeddedInStory = embeddedInStory
         self.storyPreviewFrame = storyPreviewFrame
-        self.pickStoryLocation = pickStoryLocation
-        self.pickStoryLink = pickStoryLink
-        self.maximumStoryLinks = maximumStoryLinks
-        self.maximumStoryReactions = maximumStoryReactions
         self.onCancelled = onCancelled
         self.exportImage = exportImage
         self.alone = alone

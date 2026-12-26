@@ -4,16 +4,9 @@ import XCTest
 
 final class EditImageCanvasBlurTests: XCTestCase {
     private func reds(_ image: LoomPixelImage, y: Int, xs: [Int]) throws -> [Int] {
-        #if os(macOS)
-        let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
-        let context = try XCTUnwrap(CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        let copy = try XCTUnwrap(context.makeImage())
-        let bytes = [UInt8](try XCTUnwrap(copy.dataProvider?.data as Data?)), row = copy.bytesPerRow
-        #else
-        let bytes = [UInt8](try XCTUnwrap(PlatformImage(image).pixels).premultipliedRGBA), row = image.width * 4
-        #endif
-        return xs.map { Int(bytes[y * row + $0 * 4]) }
+        let bitmap = CanvasBitmap(cgImage: image)
+        let colors = try xs.map { try XCTUnwrap(bitmap.colorAt(x: $0, y: y)) }
+        return colors.map { Int(($0.redComponent * $0.alphaComponent * 255).rounded()) }
     }
 
     func testPreviewShowsTheSameBlurAtTwoScales() throws {

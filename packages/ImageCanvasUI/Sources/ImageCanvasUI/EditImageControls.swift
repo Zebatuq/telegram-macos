@@ -14,26 +14,13 @@ public struct EditedImageData : Equatable {
 
     public typealias Orientation = PhotoCut.Turn
 
-    public enum UndoRedoAction : Equatable {
-        case images([Image], AnyHashable?)
-    }
+    struct Edit : Equatable { let images: [Image], selected: AnyHashable? }
 
     public struct Image : Equatable {
-        public let url: URL
         public let image: LoomPixelImage
         public let stableId: AnyHashable
         public var rect: NSRect
         public var multiplier: CGSize = NSMakeSize(1, 1)
-        public var rotation: CGFloat
-
-        public init(url: URL, image: LoomPixelImage, stableId: AnyHashable, rect: NSRect, multiplier: CGSize = NSMakeSize(1, 1), rotation: CGFloat) {
-            self.url = url
-            self.image = image
-            self.stableId = stableId
-            self.rect = rect
-            self.multiplier = multiplier
-            self.rotation = rotation
-        }
     }
 
     public var originalUrl: URL
@@ -49,18 +36,16 @@ public struct EditedImageData : Equatable {
     public var selectedImage: AnyHashable?
     public var images: [Image] = []
 
-    public var undo: [UndoRedoAction] = []
-    public var redo: [UndoRedoAction] = []
+    var undo: [Edit] = []
+    var redo: [Edit] = []
 
-    public init(originalUrl: URL, selectedRect: NSRect = .zero, orientation: Orientation? = nil, dimensions: String = "none", isHorizontalFlipped: Bool = false, paintings: [EditImageDrawTouch] = [], entities: [EditImageCanvasEntity] = [], images: [Image] = []) {
+    public init(originalUrl: URL, selectedRect: NSRect = .zero, orientation: Orientation? = nil, isHorizontalFlipped: Bool = false, paintings: [EditImageDrawTouch] = [], entities: [EditImageCanvasEntity] = []) {
         self.originalUrl = originalUrl
         self.selectedRect = selectedRect
         self.orientation = orientation
-        self.dimensions = dimensions
         self.isHorizontalFlipped = isHorizontalFlipped
         self.paintings = paintings
         self.entities = entities
-        self.images = images
     }
 
     public var hasntData: Bool {
@@ -284,79 +269,45 @@ public struct EditedImageData : Equatable {
         }
     }
 
-    private func exportData(imageSize: CGSize, selectedImageSize: CGSize) -> EditedImageData {
-        let outputSize = PhotoCut.size(imageSize, turned: orientation)
+    private func original(_ selectedRect: NSRect, _ selectedImageSize: CGSize) -> (image: LoomPixelImage, data: EditedImageData, crop: CGRect)? {
+        guard PhotoCut.crop(selectedRect, from: selectedImageSize, to: selectedImageSize) != nil, let image = isolatedEditorImage(contentsOf: originalUrl) else { return nil }
+        let size = PhotoCut.size(image.size, turned: orientation)
+        guard let crop = PhotoCut.crop(selectedRect, from: selectedImageSize, to: size) else { return nil }
         var data = self
         data.images = images.map { image in
             var image = image
-            image.multiplier = CGSize(width: image.multiplier.width * outputSize.width / selectedImageSize.width,
-                                     height: image.multiplier.height * outputSize.height / selectedImageSize.height)
+            image.multiplier = CGSize(width: image.multiplier.width * size.width / selectedImageSize.width,
+                                     height: image.multiplier.height * size.height / selectedImageSize.height)
             return image
         }
-        return data
+        return (image, data, crop)
     }
 
-    public static func generateNewUrl(data: EditedImageData, selectedRect: NSRect, selectedImageSize: CGSize, drawPaintings: Bool = true, allowsAnimation: Bool = false) -> Signal<EditedImageExportResult, NoError> {
-        let still: Signal<EditedImageExportResult, NoError> = Signal { subscriber in
-            guard PhotoCut.crop(selectedRect, from: selectedImageSize, to: selectedImageSize) != nil,
-                  let image = isolatedEditorImage(contentsOf: data.originalUrl) else {
-                subscriber.putNext(.failure)
+    public static func generateNewUrl(data: EditedImageData, selectedRect: NSRect, selectedImageSize: CGSize, allowsAnimation: Bool = false) -> Signal<URL?, NoError> {
+        let original = { data.original(selectedRect, selectedImageSize) }
+        guard allowsAnimation, data.hasAnimatedStickers, Platform.current.videoMedia != nil else {
+            return Signal { subscriber in
+                let isUnchanged = data.hasntData && selectedRect == CGRect(origin: .zero, size: selectedImageSize)
+                subscriber.putNext(original().flatMap { isUnchanged ? data.originalUrl : $0.data.composed($0.image, crop: $0.crop).flatMap { editImageExportToTemp($0) } })
                 subscriber.putCompletion()
                 return EmptyDisposable
-            }
-            if selectedRect == CGRect(origin: .zero, size: selectedImageSize), data.hasntData {
-                subscriber.putNext(.success(data.originalUrl))
-                subscriber.putCompletion()
-                return EmptyDisposable
-            }
-            let exportData = data.exportData(imageSize: image.size, selectedImageSize: selectedImageSize)
-            guard let crop = PhotoCut.crop(selectedRect, from: selectedImageSize, to: PhotoCut.size(image.size, turned: exportData.orientation)),
-                  let cropped = exportData.composed(image, crop: crop, paint: drawPaintings) else {
-                subscriber.putNext(.failure)
-                subscriber.putCompletion()
-                return EmptyDisposable
-            }
-            if let url = editImageExportToTemp(cropped) {
-                subscriber.putNext(.success(url))
-            } else {
-                subscriber.putNext(.failure)
-            }
-            subscriber.putCompletion()
-            return EmptyDisposable
-        } |> runOn(exportQueue)
-
-        guard allowsAnimation, drawPaintings, data.hasAnimatedStickers, Platform.current.videoMedia != nil,
-              PhotoCut.crop(selectedRect, from: selectedImageSize, to: selectedImageSize) != nil else {
-            return still
+            } |> runOn(exportQueue)
         }
-        let video = renderAnimatedPhoto(data: data) {
-            isolatedEditorImage(contentsOf: data.originalUrl)
-        } selectedRect: { image in
-            PhotoCut.crop(selectedRect, from: selectedImageSize, to: PhotoCut.size(image.size, turned: data.orientation)) ?? .zero
-        } exportData: { image in
-            data.exportData(imageSize: image.size, selectedImageSize: selectedImageSize)
-        }
-        return video |> mapToSignal { url in
-            if let url {
-                EditedPhotoVideos.shared.add(path: url.path)
-                return .single(.success(url))
-            }
-            return .single(.failure)
+        return renderAnimatedPhoto(original) |> beforeNext { url in
+            if let url { EditedPhotoVideos.shared.add(path: url.path) }
         }
     }
 
     public func renderAnimatedPhoto(_ image: LoomPixelImage) -> Signal<URL?, NoError> {
-        return Self.renderAnimatedPhoto(data: self, image: { image }, selectedRect: { CGRect(origin: .zero, size: $0.size) })
+        Self.renderAnimatedPhoto { (image, self, CGRect(origin: .zero, size: image.size)) }
     }
 
-    private static func renderAnimatedPhoto(data: EditedImageData, image: @escaping () -> LoomPixelImage?,
-                                            selectedRect: @escaping (LoomPixelImage) -> CGRect,
-                                            exportData: ((LoomPixelImage) -> EditedImageData)? = nil) -> Signal<URL?, NoError> {
+    private static func renderAnimatedPhoto(_ original: @escaping () -> (image: LoomPixelImage, data: EditedImageData, crop: CGRect)?) -> Signal<URL?, NoError> {
         return Signal { subscriber in
             let cancelled = Atomic(value: false)
             videoQueue.async {
                 let isCancelled = { cancelled.with { $0 } }
-                let url = image().flatMap { self.makeVideo($0, data: exportData?($0) ?? data, selectedRect: selectedRect($0), isCancelled: isCancelled) }
+                let url = original().flatMap { makeVideo($0.image, data: $0.data, selectedRect: $0.crop, isCancelled: isCancelled) }
                 if isCancelled() {
                     if let url {
                         try? FileManager.default.removeItem(at: url)

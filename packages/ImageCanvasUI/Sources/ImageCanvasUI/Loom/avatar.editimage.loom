@@ -206,6 +206,8 @@ on pasteImage() {
     }
 }
 
+on pasteFailed() { ui.toast(l10n("StoryCreationController.MediaOpenFailed")) }
+
 on windowShortcut(name, shifted) {
     if data.elementsHidden {
         ui.pass()

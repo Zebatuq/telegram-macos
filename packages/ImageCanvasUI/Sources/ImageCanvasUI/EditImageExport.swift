@@ -1,10 +1,5 @@
 import Foundation; import LoomCore; import PlatformServices
 
-public enum EditedImageExportResult: Equatable {
-    case success(URL)
-    case failure
-}
-
 func editImageExportToTemp(_ image: LoomPixelImage, directory: URL = URL(fileURLWithPath: NSTemporaryDirectory())) -> URL? {
     let isFloat = PlatformImage(image).storage.hasFloatingPointComponents
     let url = directory.appendingPathComponent("tg_image_\(UUID().uuidString).\(isFloat ? "tiff" : "jpeg")")

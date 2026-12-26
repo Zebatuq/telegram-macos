@@ -128,11 +128,6 @@ class ChannelInfoArguments<Context: AccountContextProtocol>: PeerInfoManagedArgu
     func open_chat(_ peerId: PeerId) {
         if let chat = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64()))]) as? LoomScreenController { pushViewController(chat) }
     }
-
-    deinit {
-        updatePhotoDisposable.dispose()
-        visibilitySetupDisposable.dispose()
-    }
 }
 
 func channelInfoEntries<Context: AccountContextProtocol>(

@@ -1,27 +1,39 @@
+import InputDataUI
+import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
 @testable import PeerInfoUI
 
+private final class ScreenTestContext: EntryTestContext, LoomUIContextProviding { let loomUI = testLightEnvironment() }
+
 final class PeerInfoManagedEditingTests: XCTestCase {
+    func testLeavingTheHistoryPageShowsThePageItWasOpenedFrom() {
+        let edit = LoomScreenHost(), navigation = LoomNavigationHost(LoomScreenHost(), nil)
+        edit.readyOnce()
+        navigation.push(edit, false)
+        let group = testGroupArgs(context: ScreenTestContext(), peerId: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(4)), navigation: navigation)
+        for leave in [{ (navigation.controller as? LoomScreenController)?.finish(.null) ?? () }, { navigation.back() }] {
+            group.preHistorySetup()
+            XCTAssertEqual(navigation.stack.count, 3)
+            leave()
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2))
+            XCTAssertEqual(navigation.stack.count, 2)
+        }
+    }
+
     func testGroupAndChannelEditsPublishTheSameStateAndAnalytics() {
         let peer = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(4))
-        let group = testGroupArgs(peerId: peer)
-        let channel = testChannelArgs(peerId: peer)
-        func snapshot(_ arguments: PeerInfoArguments<EntryTestContext>) -> (String?, String?, Bool) {
+        checkEditing(testGroupArgs(peerId: peer))
+        checkEditing(testChannelArgs(peerId: peer))
+    }
+
+    private func checkEditing(_ arguments: PeerInfoManagedArguments<EntryTestContext>) {
+        func current() -> (String?, String?, Bool) {
             let state = arguments.state as? PeerInfoManagedState
             return (state?.editingState?.editingName, state?.editingState?.editingDescriptionText, state?.savingData ?? false)
         }
-        checkEditing(arguments: group, changeName: group.updateEditingName, changeDescription: group.updateEditingDescriptionText, current: { snapshot(group) }, seed: {
-            group.updateState { $0.editingState = .init(editingName: "Original", editingDescriptionText: "About") }
-        })
-        checkEditing(arguments: channel, changeName: channel.updateEditingName, changeDescription: channel.updateEditingDescriptionText, current: { snapshot(channel) }, seed: {
-            channel.updateState { $0.editingState = .init(editingName: "Original", editingDescriptionText: "About") }
-        })
-    }
-
-    private func checkEditing(arguments: PeerInfoArguments<EntryTestContext>, changeName: (String, Bool) -> Void, changeDescription: (String, Bool) -> Void, current: () -> (String?, String?, Bool), seed: () -> Void) {
         var recorded: [String] = []
         arguments.manageStep = { step in
             switch step {
@@ -34,18 +46,18 @@ final class PeerInfoManagedEditingTests: XCTestCase {
         var states = 0
         let request = arguments.statePromise.start(next: { _ in states += 1 })
         defer { request.dispose() }
-        changeName("Ignored", true)
+        arguments.updateEditingName("Ignored")
         XCTAssertNil(current().0)
-        seed()
+        arguments.updateState { $0.editingState = .init(editingName: "Original", editingDescriptionText: "About") }
         let beforeQuiet = states
-        changeName("New title", false)
+        arguments.updateEditingName("New title", refreshRows: false)
         XCTAssertEqual(current().0, "New title"); XCTAssertEqual(current().1, "About"); XCTAssertEqual(states, beforeQuiet)
-        changeDescription("", true)
+        arguments.updateEditingDescriptionText("")
         XCTAssertEqual(current().0, "New title"); XCTAssertEqual(current().1, ""); XCTAssertEqual(states, beforeQuiet + 1)
         arguments.beginLoomEditSession()
         arguments.ownedLoomEditSession?.hasPendingLoomSubmission = true
-        changeName("Blocked", true)
-        changeDescription("Blocked", true)
+        arguments.updateEditingName("Blocked")
+        arguments.updateEditingDescriptionText("Blocked")
         XCTAssertEqual(current().0, "New title"); XCTAssertEqual(current().1, "")
         XCTAssertEqual(recorded, ["title", "title", "description"])
         arguments.clearSubmittedLoomDraft(session: arguments.loomEditSession)

@@ -23,7 +23,7 @@ struct PeerInfoManagedState: PeerInfoState {
 class PeerInfoManagedArguments<Context: AccountContextProtocol>: PeerInfoArguments<Context> {
     let updatePhotoDisposable = MetaDisposable()
     private let welcome = MetaDisposable()
-    deinit { welcome.dispose() }
+    deinit { [welcome, updatePhotoDisposable, visibilitySetupDisposable].forEach { $0.dispose() } }
     let visibilitySetupDisposable = MetaDisposable()
 
     var isBroadcastInfo: Bool { false }

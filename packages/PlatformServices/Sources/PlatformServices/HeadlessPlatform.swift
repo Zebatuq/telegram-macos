@@ -308,7 +308,6 @@ private final class HeadlessFilePanels: PlatformFilePanels, PlatformSharing {
 public final class HeadlessWindows {
     private final class Record {
         weak var window: AnyObject?
-        var name: String?
         var state = PlatformWindowState()
         init(_ window: AnyObject) { self.window = window }
     }
@@ -328,6 +327,8 @@ public final class HeadlessWindows {
     public var applicationIsActive = false
     public var applicationIsHidden = false
     public var applicationIsRightToLeft = false
+    public var isOnScreen = true { didSet { appWindows.refresh() } }
+    fileprivate lazy var appWindows = DesktopWindows { [unowned self] _ in .init(isActive: isOnScreen, isVisible: isOnScreen, isMinimized: false) }
     private var records: [Record] = []
     private var surfaces: [Surface] = []
     private let observers = PlatformObserverRegistry<Observer>()
@@ -340,10 +341,14 @@ public final class HeadlessWindows {
         observers.lock.withLock { observers.entries.values.filter { $0.window === window }.count }
     }
 
-    public var keyWindow: AnyObject? { records.first { $0.window != nil && $0.state.isKey }?.window }
+    public var keyWindow: AnyObject? { records.first { $0.window != nil && $0.state.isKey }?.window ?? appWindows.key }
 
     public func state(of window: AnyObject) -> PlatformWindowState {
-        records.first { $0.window === window }?.state ?? PlatformWindowState()
+        appWindow(window).map(appWindows.state) ?? records.first { $0.window === window }?.state ?? PlatformWindowState()
+    }
+
+    private func appWindow(_ window: AnyObject) -> PlatformTrackedWindow? {
+        records.contains { $0.window === window } ? nil : window as? PlatformTrackedWindow
     }
 
     public func update(_ window: AnyObject, _ change: (inout PlatformWindowState) -> Void) {
@@ -361,16 +366,11 @@ public final class HeadlessWindows {
     public func close(_ window: AnyObject) {
         send(.close, to: window)
         update(window) { $0 = PlatformWindowState() }
-        records.first { $0.window === window }?.name = nil
-    }
-
-    public func setName(_ name: String, of window: AnyObject) {
-        update(window) { _ in }
-        records.first { $0.window === window }?.name = name
+        records.removeAll { $0.window === window }
     }
 
     fileprivate func hasWindow(named name: String) -> Bool {
-        records.contains { $0.window != nil && $0.name == name }
+        (appWindows.all + records.map(\.window)).contains { ($0 as? PlatformNamedWindow)?.name == name }
     }
 
     public func bringToFront(_ window: AnyObject, frame: CGRect) {
@@ -383,6 +383,7 @@ public final class HeadlessWindows {
     }
 
     fileprivate func hit(at point: CGPoint) -> PlatformWindowHit? {
+        if let hit = appWindows.windowHit(at: point) { return hit }
         surfaces.removeAll { $0.window == nil && !$0.isForeign }
         for surface in surfaces {
             let frame = surface.frame.normalized
@@ -401,17 +402,18 @@ public final class HeadlessWindows {
     }
 
     fileprivate func observe(_ window: AnyObject, _ events: [PlatformWindowEvent], _ handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation {
-        observers.register(Observer(window: window, events: events, handler: handler))
+        appWindow(window).map { appWindows.observe($0, events, handler) } ?? observers.register(Observer(window: window, events: events, handler: handler))
     }
 }
 
-final class HeadlessApplication: PlatformApplication, PlatformInput {
+final class HeadlessApplication: PlatformApplication, PlatformInput, PlatformWindowTracking {
     private let windows: HeadlessWindows
     private let appearance: PlatformAppearanceSource?
 
     init(windows: HeadlessWindows = HeadlessWindows(), appearance: PlatformAppearanceSource? = nil) { (self.windows, self.appearance) = (windows, appearance) }
 
     func windowState(_ window: AnyObject) -> PlatformWindowState { windows.state(of: window) }
+    func track(_ window: PlatformTrackedWindow, _ change: PlatformWindowChange) { windows.appWindows.track(window, change) }
     func windowHit(at screenPoint: CGPoint) -> PlatformWindowHit? { windows.hit(at: screenPoint) }
     func observeWindow(_ window: AnyObject, _ events: [PlatformWindowEvent], _ handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation {
         windows.observe(window, events, handler)

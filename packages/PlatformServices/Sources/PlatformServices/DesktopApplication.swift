@@ -162,7 +162,7 @@ open class DesktopApplication: PlatformWindowTracking, PlatformWindowListing {
         appWindow(window).map(appWindows.state) ?? host.windowState(window)
     }
     public func windowHit(at point: CGPoint) -> PlatformWindowHit? {
-        appWindows.hit(at: point).map { PlatformWindowHit(window: $0, point: $0.convertFromScreen(NSMakeRect(point.x, point.y, 0, 0)).origin) } ?? host.windowHit(at: point)
+        appWindows.windowHit(at: point) ?? host.windowHit(at: point)
     }
     public func observeWindow(_ window: AnyObject, _ events: [PlatformWindowEvent], _ handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation {
         appWindow(window).map { appWindows.observe($0, events, handler) } ?? host.observeWindow(window, events: events, handler: handler)

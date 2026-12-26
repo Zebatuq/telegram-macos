@@ -8,6 +8,11 @@ import LoomTelegram
 import LoomCompiler
 
 final class StoryVolumeLoomMenuTests: XCTestCase {
+    private final class Named: PlatformNamedWindow {
+        let name: String
+        init(_ name: String) { self.name = name }
+    }
+
     private func bundledDocument() throws -> Document {
         let package = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -98,12 +103,12 @@ final class StoryVolumeLoomMenuTests: XCTestCase {
         let windows = HeadlessWindows()
         Platform.install(Platform.headless(windows: windows))
         defer { Platform.install(previous) }
-        let reactions = NSObject(), other = NSObject()
+        let reactions = Named("reactions"), other = Named("sticker-picker")
 
         XCTAssertFalse(StoryInteraction.menuIsShown)
-        windows.setName("sticker-picker", of: other)
+        windows.update(other) { $0.isVisible = true }
         XCTAssertFalse(StoryInteraction.menuIsShown)
-        windows.setName("reactions", of: reactions)
+        windows.update(reactions) { $0.isVisible = true }
         XCTAssertTrue(StoryInteraction.menuIsShown)
         windows.close(reactions)
         XCTAssertFalse(StoryInteraction.menuIsShown)
@@ -114,11 +119,11 @@ final class StoryVolumeLoomMenuTests: XCTestCase {
         let windows = HeadlessWindows()
         Platform.install(Platform.headless(windows: windows))
         defer { Platform.install(previous) }
-        weak var released: NSObject?
+        weak var released: Named?
         autoreleasepool {
-            let reactions = NSObject()
+            let reactions = Named("reactions")
             released = reactions
-            windows.setName("reactions", of: reactions)
+            windows.update(reactions) { $0.isVisible = true }
             XCTAssertTrue(StoryInteraction.menuIsShown)
         }
         XCTAssertNil(released)

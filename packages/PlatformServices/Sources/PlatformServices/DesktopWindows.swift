@@ -81,6 +81,10 @@ final class DesktopWindows {
         return candidates.first { $0.isVisible && !$0.ignoresMouseEvents && $0.frame.normalized.covers(point) }
     }
 
+    func windowHit(at point: CGPoint) -> PlatformWindowHit? {
+        hit(at: point).map { PlatformWindowHit(window: $0, point: $0.convertFromScreen(NSMakeRect(point.x, point.y, 0, 0)).origin) }
+    }
+
     func above(_ window: PlatformWindow) -> [PlatformTrackedWindow] {
         let windows = all
         guard let index = windows.firstIndex(where: { $0 === window }) else { return [] }

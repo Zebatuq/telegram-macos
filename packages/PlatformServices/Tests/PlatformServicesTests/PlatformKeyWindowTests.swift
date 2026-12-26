@@ -42,6 +42,26 @@ final class PlatformKeyWindowTests: HeadlessWindowTestCase {
         XCTAssertNil(key)
     }
 
+    private final class AppWindow: HeadlessWindow, PlatformTrackedWindow {
+        var isVisible = true
+        let ignoresMouseEvents = false
+    }
+
+    func testAWindowTheAppShowsIsOnScreenUntilTheAppIsHidden() {
+        let application = Platform.current.application, window = AppWindow(CGRect(x: 0, y: 0, width: 100, height: 100))
+        var events: [PlatformWindowEvent] = []
+        let observation = application.observeWindow(window, PlatformWindowEvent.allCases) { events.append($0) }
+        defer { observation.cancel() }
+        application.track(window, .raised)
+        XCTAssertEqual(application.windowState(window), PlatformWindowState(isKey: true, isVisible: true, isOrderedIn: true, canBecomeMain: true))
+        XCTAssertTrue(key === window && application.windowHit(at: CGPoint(x: 50, y: 50))?.window === window)
+
+        windows.isOnScreen = false
+        XCTAssertEqual(application.windowState(window), PlatformWindowState(isOrderedIn: true, canBecomeMain: true))
+        XCTAssertEqual(events, [.focus, .occlusion])
+        XCTAssertNil(key)
+    }
+
     func testAReleasedKeyWindowIsNotRetained() {
         weak var released: FakeWindow?
         autoreleasepool {

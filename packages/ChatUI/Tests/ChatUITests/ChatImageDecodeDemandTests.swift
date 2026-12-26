@@ -82,13 +82,10 @@ final class ChatImageDecodeDemandTests: XCTestCase {
     func testHidingTheApplicationIsSeparateFromTheWindow() {
         let demand = makeDemand()
         demand.setVisible(true, in: first)
-        func post(_ event: PlatformApplicationEvent) {
-            NotificationCenter.default.post(name: Platform.current.application.notification(event), object: nil)
-        }
-        XCTAssertEqual(transitions { windows.applicationIsHidden = true; post(.didHide) }, ["release"])
-        XCTAssertEqual(transitions { windows.applicationIsHidden = false; post(.didUnhide) }, ["acquire"])
+        XCTAssertEqual(transitions { windows.updateApplication(isActive: false, isVisible: false) }, ["release"])
+        XCTAssertEqual(transitions { windows.updateApplication(isActive: false, isVisible: true) }, ["acquire"])
         demand.setVisible(false, in: nil)
-        XCTAssertEqual(transitions { post(.didHide); post(.didUnhide) }, [])
+        XCTAssertEqual(transitions { [false, true].forEach { windows.updateApplication(isActive: false, isVisible: $0) } }, [])
     }
 
     func testAMissingWindowOrAReleasedChatHoldsNothing() {

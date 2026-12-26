@@ -18,7 +18,7 @@ final class NewsWindowActivityTests: XCTestCase {
         super.setUp()
         previous = Platform.current
         windows = HeadlessWindows()
-        windows.applicationIsActive = true
+        windows.updateApplication(isActive: true, isVisible: true)
         Platform.install(Platform.headless(windows: windows))
         for window in [first, second] {
             windows.update(window) { $0 = PlatformWindowState(isKey: true, isVisible: true, isOrderedIn: true) }
@@ -69,10 +69,10 @@ final class NewsWindowActivityTests: XCTestCase {
     func testApplicationActivityStaysSeparateFromTheWindow() {
         let feed = Feed(first)
         XCTAssertTrue(feed.activity.isReading)
-        XCTAssertEqual(feed.transitions { windows.applicationIsActive = false }, [])
+        XCTAssertEqual(feed.transitions { windows.updateApplication(isActive: false, isVisible: true) }, [])
         XCTAssertFalse(feed.activity.isReading)
         XCTAssertTrue(feed.activity.isVisible)
-        windows.applicationIsActive = true
+        windows.updateApplication(isActive: true, isVisible: true)
         XCTAssertTrue(feed.activity.isReading)
     }
 

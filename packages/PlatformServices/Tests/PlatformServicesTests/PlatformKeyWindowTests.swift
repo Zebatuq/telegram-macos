@@ -49,6 +49,7 @@ final class PlatformKeyWindowTests: HeadlessWindowTestCase {
 
     func testAWindowTheAppShowsIsOnScreenUntilTheAppIsHidden() {
         let application = Platform.current.application, window = AppWindow(CGRect(x: 0, y: 0, width: 100, height: 100))
+        windows.updateApplication(isActive: true, isVisible: true)
         var events: [PlatformWindowEvent] = []
         let observation = application.observeWindow(window, PlatformWindowEvent.allCases) { events.append($0) }
         defer { observation.cancel() }
@@ -56,10 +57,28 @@ final class PlatformKeyWindowTests: HeadlessWindowTestCase {
         XCTAssertEqual(application.windowState(window), PlatformWindowState(isKey: true, isVisible: true, isOrderedIn: true, canBecomeMain: true))
         XCTAssertTrue(key === window && application.windowHit(at: CGPoint(x: 50, y: 50))?.window === window)
 
-        windows.isOnScreen = false
+        windows.updateApplication(isActive: false, isVisible: false)
         XCTAssertEqual(application.windowState(window), PlatformWindowState(isOrderedIn: true, canBecomeMain: true))
         XCTAssertEqual(events, [.focus, .occlusion])
         XCTAssertNil(key)
+    }
+
+    func testTheApplicationTellsWhenItIsActiveAndWhenItIsHidden() {
+        let application = Platform.current.application
+        var told: [PlatformApplicationEvent] = []
+        let observers = PlatformApplicationEvent.allCases.map { event in
+            NotificationCenter.default.addObserver(forName: application.notification(event), object: nil, queue: nil) { _ in told.append(event) }
+        }
+        defer { observers.forEach(NotificationCenter.default.removeObserver) }
+        for (isActive, isVisible, events) in [
+            (true, true, [.didBecomeActive]), (true, true, []), (false, true, [.willResignActive, .didResignActive]),
+            (false, false, [.didHide]), (true, true, [.didUnhide, .didBecomeActive]),
+        ] as [(Bool, Bool, [PlatformApplicationEvent])] {
+            told = []
+            windows.updateApplication(isActive: isActive, isVisible: isVisible)
+            XCTAssertEqual([application.isRunning, application.isActive, application.isVisible, application.isHidden], [true, isActive, isVisible, !isVisible])
+            XCTAssertEqual(told, events)
+        }
     }
 
     func testAReleasedKeyWindowIsNotRetained() {

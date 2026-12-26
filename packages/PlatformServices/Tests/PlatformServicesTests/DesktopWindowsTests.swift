@@ -14,9 +14,9 @@ final class DesktopWindowsTests: XCTestCase {
         var canBecomeKey = true
         var ignoresMouseEvents = false
         var backingScaleFactor: CGFloat = 1
-        weak var app: Application?
+        weak var app: StandInApplication?
 
-        init(_ name: String, _ app: Application, _ frame: CGRect = NSMakeRect(0, 0, 100, 100)) {
+        init(_ name: String, _ app: StandInApplication, _ frame: CGRect = NSMakeRect(0, 0, 100, 100)) {
             Self.numbers += 1
             (self.name, windowNumber, self.app, self.frame) = (name, Self.numbers, app, frame)
         }
@@ -49,36 +49,8 @@ final class DesktopWindowsTests: XCTestCase {
         func host(at point: CGPoint) -> PlatformHost? { nil }
     }
 
-    private final class Native {}
-
-    private final class Host: StandInApplicationHost, DesktopApplicationHost {
-        var badge: String?
-        let native = Native()
-        var state = PlatformWindowState(isKey: true, isVisible: true, isOrderedIn: true)
-        var nativeHandler: ((PlatformWindowEvent) -> Void)?
-        init() {
-            super.init()
-            windows = [native]
-        }
-        override func windowHit(at point: CGPoint) -> PlatformWindowHit? { nil }
-        func windowState(_ window: AnyObject) -> PlatformWindowState { window === native ? state : PlatformWindowState() }
-        func observeWindow(_ window: AnyObject, events: [PlatformWindowEvent], handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation {
-            if window === native { nativeHandler = handler }
-            return PlatformBlockObservation {}
-        }
-    }
-
-    private final class Application: DesktopApplication, PlatformApplication {
-        var loop: () -> Void = {}
-        override func runLoop() { loop() }
-        func activate(ignoringOtherApps: Bool) {}
-        func activateCooperatively() {}
-        func requestUserAttention(_ request: PlatformAttentionRequest) -> Int { 0 }
-        func keepDisplayAwake(reason: String) -> PlatformObservation? { nil }
-    }
-
-    private let host = Host()
-    private lazy var app = Application(host: host, center: NotificationCenter(), eventPrefix: "Test")
+    private let host = StandInWindowHost()
+    private lazy var app = StandInApplication(host: host, center: NotificationCenter(), eventPrefix: "Test")
 
     private func running(_ body: () -> Void) {
         withoutActuallyEscaping(body) { body in
@@ -255,7 +227,7 @@ final class DesktopWindowsTests: XCTestCase {
         host.nativeHandler?(.close)
         XCTAssertEqual(events, [.close])
         XCTAssertEqual(app.windowState(host.native), host.state)
-        XCTAssertEqual(app.windowState(Native()), PlatformWindowState())
+        XCTAssertEqual(app.windowState(NSObject()), PlatformWindowState())
         host.windows = [window]
         XCTAssertEqual(app.windowState(window), PlatformWindowState())
     }

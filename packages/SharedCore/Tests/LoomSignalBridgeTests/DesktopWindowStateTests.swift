@@ -7,30 +7,6 @@ import PlatformTestSupport
 import XCTest
 
 final class DesktopWindowStateTests: XCTestCase {
-    private final class Host: StandInApplicationHost, DesktopApplicationHost {
-        private final class Native {}
-        var badge: String?
-        var state = PlatformWindowState(isKey: true, isVisible: true, isOrderedIn: true)
-
-        init() {
-            super.init()
-            windows = [Native()]
-        }
-
-        func windowState(_ window: AnyObject) -> PlatformWindowState { window === windows[0] ? state : PlatformWindowState() }
-        override func windowHit(at point: CGPoint) -> PlatformWindowHit? { nil }
-        func observeWindow(_ window: AnyObject, events: [PlatformWindowEvent], handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation { PlatformBlockObservation {} }
-    }
-
-    private final class Application: DesktopApplication, PlatformApplication {
-        var loop: () -> Void = {}
-        override func runLoop() { loop() }
-        func activate(ignoringOtherApps: Bool) {}
-        func activateCooperatively() {}
-        func requestUserAttention(_ request: PlatformAttentionRequest) -> Int { 0 }
-        func keepDisplayAwake(reason: String) -> PlatformObservation? { nil }
-    }
-
     private final class Services: StandInServices, PlatformServicing {
         private let running: PlatformApplication
         override var application: PlatformApplication { running }
@@ -54,8 +30,8 @@ final class DesktopWindowStateTests: XCTestCase {
         func setTitle(_ window: LoomPresentedWindow, _ title: String) {}
     }
 
-    private let host = Host()
-    private lazy var app = Application(host: host, center: NotificationCenter(), eventPrefix: "Test")
+    private let host = StandInWindowHost()
+    private lazy var app = StandInApplication(host: host, center: NotificationCenter(), eventPrefix: "Test")
     private var log: [PlatformWindowEvent] = []
 
     private func running(_ body: @escaping (PortableWindow, PlatformWindowWatch) -> Void) {

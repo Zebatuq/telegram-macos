@@ -4,11 +4,6 @@ import XCTest
 final class PlatformWindowWatchTests: HeadlessWindowTestCase {
     private var trace: [String] = []
 
-    override func setUp() {
-        super.setUp()
-        trace = []
-    }
-
     private func makeWatch(_ events: [PlatformWindowEvent] = PlatformWindowEvent.allCases) -> PlatformWindowWatch {
         weak var owner: PlatformWindowWatch?
         let watch = PlatformWindowWatch(events) { [weak self] event in

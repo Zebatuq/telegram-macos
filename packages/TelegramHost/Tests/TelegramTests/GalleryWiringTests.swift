@@ -235,7 +235,7 @@ final class GalleryWiringTests: XCTestCase {
         try withScreens { screens, context in
             let window = try open(Self.photo(1), context, on: screens)
             for isInFront in [true, false] {
-                Self.windows.applicationIsActive = isInFront
+                Self.windows.updateApplication(isActive: isInFront, isVisible: true)
                 window.isKeyWindow = false
                 XCTAssertEqual(window.isKeyWindow, isInFront)
             }

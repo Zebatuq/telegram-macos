@@ -23,6 +23,38 @@ public protocol DesktopApplicationHost: AnyObject {
     func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance) -> PlatformColor
 }
 
+final class DesktopPresence {
+    fileprivate(set) var isActive = false
+    private(set) var isHidden = false
+    private var updating = false
+    private var pending: (active: Bool, hidden: Bool)?
+
+    func update(active: Bool, hidden: Bool, isOver: () -> Bool = { false }, post: (PlatformApplicationEvent) -> Void) -> Bool {
+        pending = (active && !hidden, hidden)
+        guard !updating else { return false }
+        updating = true
+        defer { updating = false }
+        while let next = pending, !isOver() {
+            pending = nil
+            if isActive && !next.active {
+                post(.willResignActive)
+                guard !isOver() else { break }
+                isActive = false
+                post(.didResignActive)
+            }
+            if !isOver(), isHidden != next.hidden {
+                isHidden = next.hidden
+                post(isHidden ? .didHide : .didUnhide)
+            }
+            if !isOver(), next.active && !isActive {
+                isActive = true
+                post(.didBecomeActive)
+            }
+        }
+        return true
+    }
+}
+
 open class DesktopApplication: PlatformWindowTracking, PlatformWindowListing {
     private let host: DesktopApplicationHost
     private let center: NotificationCenter
@@ -35,8 +67,9 @@ open class DesktopApplication: PlatformWindowTracking, PlatformWindowListing {
                                            isMinimized: !native.isEmpty && native.allSatisfy(\.isMinimized))
     }
     public private(set) var isRunning = false
-    public private(set) var isActive = false
-    public private(set) var isHidden = false
+    private let presence = DesktopPresence()
+    public var isActive: Bool { presence.isActive }
+    public var isHidden: Bool { presence.isHidden }
     public weak var delegate: AnyObject?
 
     public init(host: DesktopApplicationHost, center: NotificationCenter, eventPrefix: String) {
@@ -69,7 +102,7 @@ open class DesktopApplication: PlatformWindowTracking, PlatformWindowListing {
         }
         didRun()
         isRunning = false
-        isActive = false
+        presence.isActive = false
         appWindows.refresh()
     }
 
@@ -80,37 +113,9 @@ open class DesktopApplication: PlatformWindowTracking, PlatformWindowListing {
         host.quit()
     }
 
-    private var updating = false
-    private var pending: (active: Bool, hidden: Bool)?
-
     public func update(active: Bool, hidden: Bool) {
-        guard isRunning, !isTerminating else { return }
-        pending = (active && !hidden, hidden)
-        guard !updating else { return }
-        applyUpdates()
+        guard isRunning, !isTerminating, presence.update(active: active, hidden: hidden, isOver: { isTerminating }, post: post) else { return }
         appWindows.refresh()
-    }
-
-    private func applyUpdates() {
-        updating = true
-        defer { updating = false }
-        while let next = pending, !isTerminating {
-            pending = nil
-            if isActive && !next.active {
-                post(.willResignActive)
-                guard !isTerminating else { return }
-                isActive = false
-                post(.didResignActive)
-            }
-            if !isTerminating, isHidden != next.hidden {
-                isHidden = next.hidden
-                post(isHidden ? .didHide : .didUnhide)
-            }
-            if !isTerminating, next.active && !isActive {
-                isActive = true
-                post(.didBecomeActive)
-            }
-        }
     }
 
     public func screenParametersChanged() {

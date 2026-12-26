@@ -324,16 +324,19 @@ public final class HeadlessWindows {
         let frame: CGRect
     }
 
-    public var applicationIsActive = false
-    public var applicationIsHidden = false
+    fileprivate let presence = DesktopPresence()
     public var applicationIsRightToLeft = false
-    public var isOnScreen = true { didSet { appWindows.refresh() } }
-    fileprivate lazy var appWindows = DesktopWindows { [unowned self] _ in .init(isActive: isOnScreen, isVisible: isOnScreen, isMinimized: false) }
+    fileprivate lazy var appWindows = DesktopWindows { [unowned self] _ in .init(isActive: presence.isActive, isVisible: !presence.isHidden, isMinimized: false) }
     private var records: [Record] = []
     private var surfaces: [Surface] = []
     private let observers = PlatformObserverRegistry<Observer>()
 
     public init() {}
+
+    public func updateApplication(isActive: Bool, isVisible: Bool) {
+        guard presence.update(active: isActive, hidden: !isVisible, post: { NotificationCenter.default.post(name: HeadlessApplication.notification($0), object: self) }) else { return }
+        appWindows.refresh()
+    }
 
     public var observationCount: Int { observers.lock.withLock { observers.entries.count } }
 
@@ -419,7 +422,7 @@ final class HeadlessApplication: PlatformApplication, PlatformInput, PlatformWin
         windows.observe(window, events, handler)
     }
 
-    var isRunning: Bool { false }
+    var isRunning: Bool { true }
     var isRightToLeft: Bool { windows.applicationIsRightToLeft }
     weak var delegate: AnyObject?
     func competingWindow(excluding window: AnyObject?) -> PlatformWindow? { nil }
@@ -427,15 +430,16 @@ final class HeadlessApplication: PlatformApplication, PlatformInput, PlatformWin
     func stopModal(code: Int?) {}
     func abortModal() {}
     func sendAction(named name: String, from sender: AnyObject?) -> Bool { false }
-    var isVisible: Bool { false }
+    var isVisible: Bool { !isHidden }
     var icon: PlatformApplicationIcon?
     func makeStatusItem() -> PlatformStatusItem? { nil }
     func setActivationPolicy(_ policy: PlatformActivationPolicy) {}
     func run() {}
-    func notification(_ event: PlatformApplicationEvent) -> Notification.Name { Notification.Name("Platform.\(event)") }
+    static func notification(_ event: PlatformApplicationEvent) -> Notification.Name { Notification.Name("Platform.\(event)") }
+    func notification(_ event: PlatformApplicationEvent) -> Notification.Name { Self.notification(event) }
     func observeAppearance(_ handler: @escaping () -> Void) -> PlatformObservation { appearance?.observeAppearance(handler) ?? PlatformBlockObservation({}) }
-    var isActive: Bool { windows.applicationIsActive }
-    var isHidden: Bool { windows.applicationIsHidden }
+    var isActive: Bool { windows.presence.isActive }
+    var isHidden: Bool { windows.presence.isHidden }
     var keyWindow: AnyObject? { windows.keyWindow }
     func activate(ignoringOtherApps: Bool) {}
     func activateCooperatively() {}

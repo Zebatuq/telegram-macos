@@ -24,7 +24,7 @@ public func telegramAndroidMain() {
     arguments.removeAll { ["--sample", "--test-servers"].contains($0) }
     do {
         Platform.install(Platform.headless(windows: windows, input: WindowInput.start(), films: StartFilms.make()))
-        loom_host_presence { _, visible in windows.isOnScreen = visible }
+        loom_host_presence { windows.updateApplication(isActive: $0, isVisible: $1) }
         let program = try LoomHostProgram(TelegramStart.windowArguments(arguments, keptIn: folder), size: TelegramStart.size)
         let start = try TelegramStart(folder: isSample ? files.appendingPathComponent("sample") : folder, size: program.size, usesTestServers: usesTestServers, warn: report)
         start.start(sample: isSample ? files.appendingPathComponent("sample-media").path : nil)

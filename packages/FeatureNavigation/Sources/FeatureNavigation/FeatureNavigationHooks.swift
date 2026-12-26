@@ -100,24 +100,6 @@ public enum UserLocationRequestResult {
     case disabled
 }
 
-public struct SponsoredReportOption: Equatable {
-    public let text: String
-    public let id: Data
-    public init(text: String, id: Data) {
-        self.text = text
-        self.id = id
-    }
-}
-
-public struct SponsoredReportPage: Equatable {
-    public let title: String
-    public let options: [SponsoredReportOption]
-    public init(title: String, options: [SponsoredReportOption]) {
-        self.title = title
-        self.options = options
-    }
-}
-
 public struct CommunityViewPreview {
     public let messages: [Message]
     public let readCounters: EnginePeerReadCounters
@@ -175,8 +157,8 @@ public extension AppAction where Input == (ReportContentSubject, String), Output
     static var featureReportContent: Self { .init("feature.reportContent") }
 }
 
-public extension AppAction where Input == (PlatformWindow, String, String?, String, SponsoredReportPage, (SponsoredReportOption) -> Signal<SponsoredReportPage?, NoError>), Output == Void {
-    static var featureShowSponsoredReport: Self { .init("feature.showSponsoredReport") }
+public extension AppAction where Input == (PlatformWindow, Data, () -> Void), Output == Signal<Never, NoError> {
+    static var featureReportAd: Self { .init("feature.reportAd") }
 }
 
 public extension AppAction where Input == (PlatformWindow, Peer, ChannelBoostStatus, MyBoostStatus?, BoostInfoSource, TelegramPresentationTheme?), Output == Void {

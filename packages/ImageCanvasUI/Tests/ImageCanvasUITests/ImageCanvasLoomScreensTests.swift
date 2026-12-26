@@ -539,7 +539,7 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
         let pasted = try canvasBitmap(20, 20)
         let stableId = AnyHashable(Int64(7))
         var data = EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"), selectedRect: .zero)
-        data.images = [.init(url: URL(fileURLWithPath: "/pasted"), image: pasted, stableId: stableId, rect: CGRect(x: 30, y: 40, width: 50, height: 60), multiplier: CGSize(width: 600.0 / 392, height: 400.0 / 262), rotation: 0)]
+        data.images = [.init(image: pasted, stableId: stableId, rect: CGRect(x: 30, y: 40, width: 50, height: 60), multiplier: CGSize(width: 600.0 / 392, height: 400.0 / 262), rotation: 0)]
         data.selectedImage = stableId
         let canvas = try surface(canvasBitmap(600, 400), data)
         let photo = try XCTUnwrap(canvas.view.element(id: "photo"))

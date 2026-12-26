@@ -1,4 +1,5 @@
 import DocumentXPC
+import ImageDecodeXPC
 import InputDataUI
 import LoomCore
 import LoomTelegram
@@ -35,8 +36,9 @@ final class EditImageCutoutScreenTests: XCTestCase {
 
     override func setUpWithError() throws {
         try super.setUpWithError()
-        let platform = Platform.current, toast = LoomToast.presentProvider
-        restore = [{ Platform.install(platform) }, { LoomToast.presentProvider = toast }]
+        let platform = Platform.current, toast = LoomToast.presentProvider, decoder = ImageDecodeClient.shared
+        restore = [{ Platform.install(platform) }, { LoomToast.presentProvider = toast }, { ImageDecodeClient.install(decoder) }]
+        ImageDecodeClient.install(ImageDecodeClient())
         Platform.install(Platform.headless(isolatedHelpers: helpers, input: DesktopInput(host: mouse)))
         LoomToast.presentProvider = { [unowned self] request, _ in toasts.append(request.text); return nil }
         helpers.handle(IsolatedHelper.documentRecognition.name) { [points, found] request, answer in
@@ -62,18 +64,22 @@ final class EditImageCutoutScreenTests: XCTestCase {
         return DocumentReply.picture(metadata, surface: surface)
     }
 
+    private let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
+
     private func open(_ completion: @escaping (URL, CGSize) -> Void = { _, _ in }) throws -> LoomView {
-        let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-        let cutout = ImageCutout(try canvasBitmap(80, 40), window: window, completion: completion)
-        let source = try XCTUnwrap(LoomScreenRegistry.entry("imagecanvas.cutout")?.source)
+        try open("imagecanvas.cutout", ImageCutout(canvasBitmap(80, 40), window: window, completion: completion))
+    }
+
+    private func open(_ id: String, _ host: LoomScreenLibrary) throws -> LoomView {
+        let source = try XCTUnwrap(LoomScreenRegistry.entry(id)?.source)
         let libraries = LoomTelegramLibraries.registry()
-        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [window] _ in window }, account: { _ in nil }, menu: { _ in (environment.context, nil) }))
+        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [window] _ in window }, account: { _ in nil }, menu: { [environment] _ in (environment.context, nil) }))
         var config = LoomScreenConfiguration(environment: environment)
-        cutout.bind(&config)
+        host.bind(&config)
         let controller = try XCTUnwrap(LoomScreens.make(source, environment: config.environment ?? environment, account: nil,
-                                                       state: config.state, libraries: libraries, images: config.images,
-                                                       onResult: cutout.finish, onClose: cutout.close) as? LoomScreenModal)
-        cutout.attach(controller.screen)
+                                                       state: config.state, libraries: config.libraries.map(libraries.merged) ?? libraries, media: config.media, images: config.images,
+                                                       onResult: host.finish, onClose: host.close) as? LoomScreenModal)
+        host.attach(controller.screen)
         let modal = LoomDocumentModal(controller: controller, for: window, animated: false, isOverlay: false, animationType: .bottomToCenter)
         modal.show()
         self.modal = modal
@@ -125,6 +131,34 @@ final class EditImageCutoutScreenTests: XCTestCase {
             XCTAssertEqual(view.runtime.value(of: "subject"), .null)
         }
         XCTAssertEqual(points.with { $0.count }, 2)
+    }
+
+    func testPastedPicturesAndFilesLieOnThePhoto() throws {
+        let decoded = Atomic<[Data]>(value: []), board = Platform.current.pasteboard
+        helpers.handle(IsolatedHelper.imageDecode.name) { request, answer in
+            guard let picture = ImageDecodeRequest(request.message)?.source else { return answer(.reply(Data())) }
+            _ = decoded.modify { $0 + [picture] }
+            answer(.message(ImageDecodeReply(width: 2, height: 1).withPixels(Data(count: 8), width: 2, height: 1, preserveSourceColorSpace: true).message))
+        }
+        let files = ["png", "txt", "jpg"].map { FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "." + $0) }
+        defer { files.forEach { try? FileManager.default.removeItem(at: $0) } }
+        try files.forEach { try Data($0.pathExtension.utf8).write(to: $0) }
+        let host = try XCTUnwrap(ImageCanvasHost(environment, account: nil, image: canvasBitmap(80, 40), data: EditedImageData(originalUrl: files[0])))
+        _ = try open("avatar.editimage", host)
+        wait("shown") { window.pastehandler != nil }
+        func paste(_ what: String, _ count: Int) {
+            XCTAssertEqual(window.pastehandler?(), true)
+            wait(what) { host.view.runtime.value(of: "items")?.asList?.count == count }
+        }
+        board.setString("text", forType: .string)
+        paste("text", 0)
+        board.setData(Data("picture".utf8), forType: .png)
+        paste("picture", 1)
+        board.writeFileURLs(files)
+        paste("files", 3)
+        XCTAssertEqual(decoded.with { $0 }, ["picture", "png", "jpg"].map { Data($0.utf8) })
+        host.surface.handle("canvasCommand", ["undo"])
+        XCTAssertEqual(host.view.runtime.value(of: "items")?.asList?.count, 1)
     }
 
     func testOnlyAReleasedPressInsideThePhotoAsksTheHelper() throws {

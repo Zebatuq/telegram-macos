@@ -81,20 +81,21 @@ on memberMenu(id, section, index) {
     }
 }
 
-on button(id) {
+on button(id) { emit("remove", id) }
+
+func canRemove(id, found) {
     let r = row(id)
-    if r != nil && isRemovable(r) && !isRemoving(r) {
-        let answer = await ui.ask(removals.member(r.title, data.isChannel))
-        if answer.ok { emit("remove", id) }
-    }
+    return (r != nil ? isRemovable(r) : found != nil) && !isRemoving(["id": id])
 }
 
-on remove(id) {
-    let r = row(id)
-    if r != nil && isRemovable(r) && !isRemoving(r) {
-        removing = removing + [id]
-        try { await peers.setBanned(peerId, id, true) } catch _ {}
-        removing = filter(removing, x => x != id)
+on remove(id, found) {
+    if canRemove(id, found) {
+        let answer = await ui.ask(removals.member(row(id).title ?? found, data.isChannel))
+        if answer.ok && canRemove(id, found) {
+            removing = removing + [id]
+            try { await peers.setBanned(peerId, id, true) } catch _ {}
+            removing = filter(removing, x => x != id)
+        }
     }
 }
 

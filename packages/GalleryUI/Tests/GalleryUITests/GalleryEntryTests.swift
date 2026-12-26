@@ -8,12 +8,12 @@ import UITestSupport
 import XCTest
 @testable import GalleryUI
 
+func image(_ id: Int64) -> TelegramMediaImage {
+    TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: id), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+}
+
 final class GalleryEntryTests: XCTestCase {
     private let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
-
-    private func image(_ id: Int64) -> TelegramMediaImage {
-        TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: id), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-    }
 
     private func message(_ id: Int32, peerId: PeerId? = nil) -> Message {
         Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: peerId ?? self.peerId, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: id, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [image(1)], peers: .init(), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])

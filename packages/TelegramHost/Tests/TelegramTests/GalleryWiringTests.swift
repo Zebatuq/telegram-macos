@@ -119,9 +119,9 @@ final class GalleryWiringTests: XCTestCase {
             image: picture, file: nil, story: nil, attributes: [], instantPage: article)))
     }
 
-    private func picture(_ id: Int64) -> TelegramMediaImage {
+    private static func picture(_ id: Int64, _ resource: TelegramMediaResource? = nil) -> TelegramMediaImage {
         TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: id),
-                           representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 64, height: 64), resource: LocalFileMediaResource(fileId: id), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)],
+                           representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 64, height: 64), resource: resource ?? LocalFileMediaResource(fileId: id), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)],
                            immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
     }
 
@@ -140,7 +140,7 @@ final class GalleryWiringTests: XCTestCase {
     }
 
     func testTheGalleryShowsThePicturesOfAnArticleInTheirOrder() throws {
-        let pictures = (1 ... 3).map(picture), empty = InstantPageCaption(text: .empty, credit: .empty)
+        let pictures = (1 ... 3).map { Self.picture($0) }, empty = InstantPageCaption(text: .empty, credit: .empty)
         let block = { (picture: TelegramMediaImage) in InstantPageBlock.image(id: picture.imageId, caption: empty, url: nil, webpageId: nil, spoiler: false) }
         let article = InstantPage(blocks: [block(pictures[1]), .paragraph(.plain("Text")), .collage(items: [block(pictures[2]), block(pictures[0])], caption: empty)],
                                   media: Dictionary(uniqueKeysWithValues: pictures.map { ($0.imageId, EngineMedia($0)) }), isComplete: true, rtl: false, url: "", views: nil)
@@ -168,9 +168,7 @@ final class GalleryWiringTests: XCTestCase {
 
     private static func photo(_ id: Int64) -> TelegramMediaImage {
         let file = programs.appendingPathComponent("Logo_64.png").resolvingSymlinksInPath()
-        return TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: id),
-                                  representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 64, height: 64), resource: LocalFileReferenceMediaResource(localFilePath: file.path, randomId: id), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)],
-                                  immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        return picture(id, LocalFileReferenceMediaResource(localFilePath: file.path, randomId: id))
     }
 
     private func withScreens(_ check: (Screens, StartContext) throws -> Void) throws {
@@ -183,9 +181,9 @@ final class GalleryWiringTests: XCTestCase {
         try check(screens, openContext())
     }
 
-    private func open(_ media: Media, _ context: StartContext, on screens: Screens) throws -> PortableWindow {
+    private func open(_ media: Media, _ context: StartContext, _ text: String = "", on screens: Screens) throws -> PortableWindow {
         let message = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: context.peerId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [],
-                              forwardInfo: nil, author: nil, text: "", attributes: [], media: [media], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+                              forwardInfo: nil, author: nil, text: text, attributes: [], media: [media], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         let before = screens.shown.last
         context.openGallery(.media([media], parent: message))
         XCTAssertTrue(Self.wait(10) { screens.shown.last.map { $0 !== before } ?? false }, "the viewer opens")
@@ -223,6 +221,37 @@ final class GalleryWiringTests: XCTestCase {
         }
     }
 
+    func testACaptionGetsThePressWhereTheBarLiesOverItAndTheBarGetsThePressBesideIt() throws {
+        try withScreens { screens, context in
+            let window = try open(Self.photo(1), context, "One line", on: screens), pager = try XCTUnwrap(viewer).pager
+            let bar = try XCTUnwrap(pager.controlsView), caption = try XCTUnwrap(pager.captionPanel).view
+            let point = caption.convert(CGPoint(x: caption.bounds.midX, y: caption.bounds.midY), to: nil)
+            XCTAssertTrue(bar.bounds.contains(bar.point(point, fromHost: nil)))
+            XCTAssertTrue(window.host(at: point) === caption)
+            XCTAssertTrue(window.host(at: CGPoint(x: 20, y: point.y))?.isWithin(bar) == true)
+            caption.isHidden = true
+            XCTAssertTrue(window.host(at: point)?.isWithin(bar) == true)
+        }
+    }
+
+    func testASheetOverAVideoGetsThePressThatTheControlsBelowItWouldTake() throws {
+        try withScreens { screens, context in
+            let window = try open(Self.video, context, on: screens), player = try XCTUnwrap(viewer?.pager.selectedMagnifyView?.contentView as? SVideoView)
+            let point = player.convert(CGPoint(x: player.bounds.midX, y: player.bounds.maxY - 40), to: nil)
+            func takes(_ kind: PlatformEventKind) -> Bool { player.trackControlsMouse(DesktopInputEvent(typeMask: kind.mask, kind: kind, hostWindow: window, clickCount: 1, location: point)) }
+            player.layout()
+            player.send("controlsReveal", .null)
+            XCTAssertTrue(takes(.mouseDown))
+            LoomScreens.present("sessions.renamedevice", context: context, window: window)
+            XCTAssertTrue(Self.wait(5) { LoomModals.has(in: window) })
+            XCTAssertTrue(takes(.mouseUp))
+            XCTAssertFalse(takes(.mouseDown))
+            LoomModals.closeAll(in: window)
+            XCTAssertTrue(Self.wait(5) { !LoomModals.has(in: window) })
+            XCTAssertTrue(takes(.mouseDown))
+        }
+    }
+
     func testThePhotoOfTheViewerIsDrawnAboveItsDarkBackground() throws {
         func drawn(_ view: LoomHostView) -> [String] {
             (view.paintedPicture == nil ? [] : ["photo"]) + view.paintedSubviews.flatMap(drawn) + view.paintedOverlays.filter { $0 is LoomLayerHostRootLayer }.map { _ in "background" }
@@ -254,7 +283,7 @@ final class GalleryWiringTests: XCTestCase {
     func testAVideoInTheGalleryPausesTheSoundOfTheAppAndLetsItGoOn() throws {
         try withScreens { _, context in
             let player = APSingleResourceController(context: context, wrapper: APSingleWrapper(resource: LocalFileReferenceMediaResource(localFilePath: Self.film.path, randomId: 1), name: nil, performer: nil, duration: 1, id: 0), streamable: false)
-            let message = try stored(Self.video, in: context), page = webpage(picture(1)), external = MGalleryExternalVideoItem(context, .instantMedia(.init(index: 0, media: page, webpage: page), nil), CGSize(width: 800, height: 600))
+            let message = try stored(Self.video, in: context), page = webpage(Self.picture(1)), external = MGalleryExternalVideoItem(context, .instantMedia(.init(index: 0, media: page, webpage: page), nil), CGSize(width: 800, height: 600))
             Self.shared.show(player, attachVisible: nil)
             defer { Self.shared.endInlinePlayer(animated: false) }
             player.start()

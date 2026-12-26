@@ -87,7 +87,7 @@ final class GalleryCaptionPanel {
     func waitForIdle(pointerOnMedia: Bool) { screen.handle("waitForIdle", [.bool(pointerOnMedia)]) }
 
     func containsContent(at windowPoint: NSPoint) -> Bool {
-        guard view.superview != nil else { return false }
+        guard view.superview != nil, !view.isHidden else { return false }
         let point = view.convert(windowPoint, from: nil)
         return view.bounds.contains(point) && GalleryCaptionScroll.contentRect(content: contentSize, offset: scrollOffset, top: folding.boxTop).contains(point)
     }

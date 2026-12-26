@@ -41,22 +41,12 @@ final class HLSNativePartStore: HLSNativePartMaker {
         let queue = self.queue
         let readTiming = self.readTiming
 
-        let initData: Signal<Data?, NoError>
-        if let initRange = request.initRange {
-            initData = self.engine.resources.rangeData(resource: resource, size: size, range: initRange)
+        func read(_ range: Range<Int64>) -> Signal<Data?, NoError> {
+            self.engine.resources.rangeData(resource: resource, size: size, range: range)
             |> take(1)
-            |> map { data, isComplete -> Data? in
-                return isComplete ? data : nil
-            }
-        } else {
-            initData = .single(Data())
+            |> map { data, isComplete in isComplete ? data : nil }
         }
-        let segmentData = self.engine.resources.rangeData(resource: resource, size: size, range: request.dataRange)
-        |> take(1)
-        |> map { data, isComplete -> Data? in
-            return isComplete ? data : nil
-        }
-        let bytes = combineLatest(initData, segmentData)
+        let bytes = combineLatest(request.initRange.map(read) ?? .single(Data()), read(request.dataRange))
         |> take(1)
         |> map { initData, segmentData -> (Data, Data)? in
             guard let initData, let segmentData else {
@@ -68,18 +58,16 @@ final class HLSNativePartStore: HLSNativePartMaker {
 
         let part: Signal<ChunkMediaPlayerPart?, NoError> = Signal { subscriber in
             let isCancelled = Atomic<Bool>(value: false)
+            func finish(_ part: ChunkMediaPlayerPart?) {
+                subscriber.putNext(part)
+                subscriber.putCompletion()
+            }
             let disposable = (bytes |> deliverOn(queue)).start(next: { value in
-                guard let (initData, segmentData) = value else {
-                    subscriber.putNext(nil)
-                    subscriber.putCompletion()
-                    return
-                }
+                guard let (initData, segmentData) = value else { return finish(nil) }
                 let tempFile = TempBox.shared.tempFile(fileName: "data.mp4")
                 guard (try? writeHLSNativePart(initialization: initData, segment: segmentData, to: URL(fileURLWithPath: tempFile.path))) != nil else {
                     TempBox.shared.dispose(tempFile)
-                    subscriber.putNext(nil)
-                    subscriber.putCompletion()
-                    return
+                    return finish(nil)
                 }
                 readTiming(tempFile.path) { trackTiming in
                     guard !isCancelled.with({ $0 }) else {
@@ -88,18 +76,15 @@ final class HLSNativePartStore: HLSNativePartMaker {
                     }
                     guard let trackTiming, let timing = HLSPartTiming.range(audio: trackTiming.audio, video: trackTiming.video) else {
                         TempBox.shared.dispose(tempFile)
-                        subscriber.putNext(nil)
-                        subscriber.putCompletion()
-                        return
+                        return finish(nil)
                     }
-                    subscriber.putNext(ChunkMediaPlayerPart(
+                    finish(ChunkMediaPlayerPart(
                         startTime: timing.start,
                         endTime: timing.end,
                         content: ChunkMediaPlayerPart.TempFile(file: tempFile, ignoreAudioEditList: true),
                         codecName: trackTiming.videoCodecName,
                         offsetTime: 0.0
                     ))
-                    subscriber.putCompletion()
                 }
             })
             return ActionDisposable {
@@ -119,9 +104,7 @@ final class HLSNativePartStore: HLSNativePartMaker {
             }
             self.makeDisposables.removeValue(forKey: key)?.dispose()
             if let part {
-                if let previous = self.parts[key] {
-                    self.pendingDisposal.append(previous.content.file)
-                }
+                self.retirePart(key)
                 self.parts[key] = part
                 completion(.appended(start: part.startTime, end: part.endTime))
             } else {
@@ -133,9 +116,7 @@ final class HLSNativePartStore: HLSNativePartMaker {
     func parts(for buffered: [HLSBufferedPart]) -> [ChunkMediaPlayerPart] {
         let bufferedKeys = Set(buffered.map(\.key))
         for key in Array(self.parts.keys) where !bufferedKeys.contains(key) && self.makeDisposables[key] == nil {
-            if let part = self.parts.removeValue(forKey: key) {
-                self.pendingDisposal.append(part.content.file)
-            }
+            self.retirePart(key)
         }
         let result = buffered.compactMap({ self.parts[$0.key] }).sorted(by: { $0.startTime < $1.startTime })
         self.scheduleDisposal()
@@ -145,10 +126,12 @@ final class HLSNativePartStore: HLSNativePartMaker {
     func remove(keys: [HLSSegmentKey]) {
         for key in keys {
             self.makeDisposables.removeValue(forKey: key)?.dispose()
-            if let part = self.parts.removeValue(forKey: key) {
-                self.pendingDisposal.append(part.content.file)
-            }
+            self.retirePart(key)
         }
+    }
+
+    private func retirePart(_ key: HLSSegmentKey) {
+        if let part = self.parts.removeValue(forKey: key) { self.pendingDisposal.append(part.content.file) }
     }
 
     func removeAll() {

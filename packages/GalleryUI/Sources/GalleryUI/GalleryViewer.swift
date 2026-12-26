@@ -358,6 +358,7 @@ public class GalleryViewer {
         controller?.loadViewIfNeeded(NSMakeRect(0, 0, window.frame.width, chrome.height))
         if let controller { controls.attach(controller) }
         pager.controlsDocument = controller?.loomView
+        (controller?.view as? LoomHostView)?.isEventLess = true
 
         chrome.install(in: pager.view)
         self.window.contentHost?.attachSlot(self.pager.view, below: nil)
@@ -899,13 +900,10 @@ public class GalleryViewer {
         item.entry.isProtected(cachedData: cachedPeerData)
     }
 
-    private func authorizeFileExport(for item: MGalleryItem?, action: @escaping () -> Void) {
-        if let item, let file = item.entry.file {
-            confirmLockdownFileExport(file, for: window) { [weak self] confirmed in
-                if confirmed, self?.pager.selectedItem?.stableId == item.stableId { action() }
-            }
-        } else {
-            action()
+    private func authorizeFileExport(action: @escaping () -> Void) {
+        guard let item = pager.selectedItem, let file = item.entry.file else { return action() }
+        confirmLockdownFileExport(file, for: window) { [weak self] confirmed in
+            if confirmed, self?.pager.selectedItem?.stableId == item.stableId { action() }
         }
     }
 
@@ -913,7 +911,7 @@ public class GalleryViewer {
         if let item = pager.selectedItem, item.entry.file != nil {
             guard !isItemProtected(item), item.entry.message?.adAttribute == nil else { return }
         }
-        authorizeFileExport(for: pager.selectedItem) { [weak self] in self?.saveAuthorizedMedia(fast) }
+        authorizeFileExport { [weak self] in self?.saveAuthorizedMedia(fast) }
     }
 
     private func saveAuthorizedMedia(_ fast: Bool) {
@@ -932,16 +930,10 @@ public class GalleryViewer {
             if let file = item.entry.file, lockdownFileRule(file, scope: .extended) == .never { return }
             if fast {
                 let kind = item is MGalleryVideoItem ? "video" : (item is MGalleryGIFItem ? "gif" : "image")
-                func syntheticPhotoFile(_ resource: TelegramMediaResource) -> TelegramMediaFile {
-                    TelegramMediaFile(fileId: MediaId(namespace: 0, id: arc4random64()), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/jpeg", size: nil, attributes: [.FileName(fileName: "photo_\(savedFileDate()).jpeg")], alternativeRepresentations: [])
-                }
-                let file: TelegramMediaFile?
-                if let video = item as? MGalleryVideoItem { file = video.media }
-                else if let gif = item as? MGalleryGIFItem { file = gif.media }
-                else if let photo = item as? MGalleryPhotoItem { file = photo.entry.file ?? syntheticPhotoFile(photo.media.representations.last!.resource) }
-                else if let photo = item as? MGalleryPeerPhotoItem { file = syntheticPhotoFile(photo.media.representations.last!.resource) }
-                else { file = nil }
-                if let file {
+                let photo = (item as? MGalleryPhotoItem)?.media ?? (item as? MGalleryPeerPhotoItem)?.media
+                if let file = (item as? MGalleryGIFItem)?.media ?? item.entry.file ?? photo.map({
+                    TelegramMediaFile(fileId: MediaId(namespace: 0, id: arc4random64()), partialReference: nil, resource: $0.representations.last!.resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/jpeg", size: nil, attributes: [.FileName(fileName: "photo_\(savedFileDate()).jpeg")], alternativeRepresentations: [])
+                }) {
                     let context = self.context
                     let reveal: () -> Void = { [weak self] in
                         showInFinder(file, account: context.account)
@@ -989,17 +981,13 @@ public class GalleryViewer {
                 return .record(["photo": .bool(media is TelegramMediaImage), "video": .bool(media?.isVideoFile == true),
                                 "graphic": .bool(media?.isGraphicFile == true)])
             }
-            let actions: [String: () -> Void] = [
-                "shareItem": { [weak self] in
+            let actions = ["shareItem": nil, "shareAlbum": messages].mapValues { (album: [Message]?) in
+                { [weak self] in
                     guard let self, viewer === self, self.presentationGeneration == generation else { return }
-                    GalleryAppActions.showShareObserved(self.context, message, nil, self.window, analyticsContext: origin)
-                },
-                "shareAlbum": { [weak self] in
-                    guard let self, viewer === self, self.presentationGeneration == generation else { return }
-                    self.analyticsOrigin.restrict(messages: messages)
-                    GalleryAppActions.showShareObserved(self.context, message, messages, self.window, analyticsContext: origin)
-                },
-            ]
+                    if let album { self.analyticsOrigin.restrict(messages: album) }
+                    GalleryAppActions.showShareObserved(self.context, message, album, self.window, analyticsContext: origin)
+                }
+            }
             let facts = Value.record(["current": mediaFacts(message), "members": .list(messages.map(mediaFacts))])
             if let event = Platform.current.input.currentEvent {
                 controls.showMenu("prepareShareMenu", facts: facts, actions: actions, options: .init(event: event, anchor: control, betterInside: true))
@@ -1011,7 +999,7 @@ public class GalleryViewer {
 
     public func copy(_: Any? = nil) {
         if pager.selectedItem.map(isItemProtected) != true, pager.copySelectedText() { return }
-        authorizeFileExport(for: pager.selectedItem) { [weak self] in self?.copyAuthorizedMedia() }
+        authorizeFileExport { [weak self] in self?.copyAuthorizedMedia() }
     }
 
     private func copyAuthorizedMedia() {
@@ -1035,9 +1023,7 @@ public class GalleryViewer {
                 Platform.current.pasteboard.write(fileURLs: url.map { [$0] } ?? [], images: image.map { [PlatformImage($0)] } ?? [])
             }))
         } else if let item = item as? MGalleryExternalVideoItem {
-            let pb = Platform.current.pasteboard
-            pb.clearContents()
-            pb.setString(item.content.url, forType: .string)
+            Platform.current.pasteboard.copy(item.content.url)
         }
     }
 

@@ -188,7 +188,7 @@ public final class GalleryPageController: PageStripSource {
     static func makePager() -> LoomLayerSlot { LoomLayerSlot(flipped: false, interactive: true) }
     private let pager = GalleryPageController.makePager()
     public private(set) lazy var view = pager.view
-    private var captionPanel: GalleryCaptionPanel?
+    private(set) var captionPanel: GalleryCaptionPanel?
     private var publicPhotoBadge: GalleryPublicPhotoBadge?
     private var adButton: GallerySponsoredButton?
     private var livePhotoButton: GalleryLivePhotoBadge?
@@ -201,7 +201,14 @@ public final class GalleryPageController: PageStripSource {
     public let selectedIndex = ValuePromise<Int>(ignoreRepeated: false)
     let thumbsControl = GalleryThumbnails()
     weak var controlsView: PlatformHost?
-    weak var controlsDocument: LoomView?
+    weak var controlsDocument: LoomView? {
+        didSet {
+            controlsDocument?.allowsHitTest = { [weak self] point in
+                guard let self, let panel = self.captionPanel, let document = self.controlsDocument else { return true }
+                return !panel.containsContent(at: document.convert(point, to: nil))
+            }
+        }
+    }
     private let indexDisposable = MetaDisposable()
     fileprivate let reversed: Bool
     private let navigationFrame: CGRect
@@ -214,7 +221,7 @@ public final class GalleryPageController: PageStripSource {
     private var currentPage: GMagnifyView?
     private var morph: LoomEmbeddedScreen?
 
-    private var selectedMagnifyView: GMagnifyView? { controller.selectedPage as? GMagnifyView }
+    var selectedMagnifyView: GMagnifyView? { controller.selectedPage as? GMagnifyView }
 
     public init(frame: CGRect, contentInset: PlatformEdgeInsets, interactions: GalleryInteractions, window: HandlerWindow, reversed: Bool) {
         self.contentInset = contentInset
@@ -257,13 +264,7 @@ public final class GalleryPageController: PageStripSource {
                 panel.view.deliver(event)
                 return .invoked
             }
-            if let view = self.publicPhotoBadge?.view, view.frame.contains(point) {
-                return .invokeNext
-            } else if let view = self.adButton?.view, view.frame.contains(point) {
-                return .invokeNext
-            } else if let view = self.livePhotoButton?.view, !view.isHidden, view.frame.contains(point) {
-                return .invokeNext
-            }
+            if [self.publicPhotoBadge?.view, self.adButton?.view, self.livePhotoButton?.view].contains(where: { $0?.isHidden == false && $0?.frame.contains(point) == true }) { return .invokeNext }
             if view.recognition?.hitsControl(at: event.locationInWindow) == true {
                 return .rejected
             }

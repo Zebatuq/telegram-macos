@@ -15,7 +15,7 @@ on resolveEditorResize(kind, map, spoiler) {
 
 func fileSubtitle(m) = sizes.text(m.size)
 
-func musicTitle(m) = m.trackTitle ?? m.name ?? ""
+func musicTitle(m) = (m.trackTitle ?? "") != "" ? m.trackTitle : m.name ?? ""
 
 func audioSubtitle(m) = (m.performer ?? "") != "" ? m.performer : timer.clock(m.duration)
 

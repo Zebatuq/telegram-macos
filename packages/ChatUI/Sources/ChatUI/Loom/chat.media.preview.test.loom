@@ -25,6 +25,15 @@ test "music shows the performer, or the duration when there is none" {
     expect(element("mediaPreviewSubtitle").text == "03:35")
 }
 
+test "a song without a title shows its file name above the duration or the performer" {
+    set(media: ["kind": "music", "w": 340, "h": 40, "bg": "#3390ec", "fg": "#ffffff", "cut": false, "tc": "#000000", "gc": "#808080", "tr": 10, "thumb": "", "performer": "", "duration": 30, "size": 0, "trackTitle": "", "name": "audio.m4a", "icon": "", "a": [["music": true]]])
+    expect(element("mediaPreviewTitle").text == "audio.m4a")
+    expect(element("mediaPreviewSubtitle").text == "00:30")
+    set(media: ["kind": "music", "w": 340, "h": 40, "bg": "#3390ec", "fg": "#ffffff", "cut": false, "tc": "#000000", "gc": "#808080", "tr": 10, "thumb": "", "performer": "Lab Ensemble", "duration": 30, "size": 0, "trackTitle": "", "name": "audio.m4a", "icon": "", "a": [["music": true]]])
+    expect(element("mediaPreviewTitle").text == "audio.m4a")
+    expect(element("mediaPreviewSubtitle").text == "Lab Ensemble")
+}
+
 test "voice draws its waveform and duration beside the play button" {
     set(media: ["kind": "voice", "w": 340, "h": 40, "bg": "#3390ec", "fg": "#ffffff", "cut": false, "tc": "#000000", "gc": "#808080", "tr": 10, "thumb": "", "peaks": [0, 0.5, 1], "waveColor": "#8197ac", "performer": "", "duration": 23, "size": 0, "icon": "", "a": [["voice": true]]])
     expect(element("mediaPreviewWave").frame.width == 200)
@@ -55,9 +64,9 @@ test "wave bars keep their four point pitch and the legacy peak scale" {
     expect(waveformBar(0, 1).adjusted == 9)
 }
 
-test "track title fallback preserves the empty metadata case" {
+test "a song without a title or with an empty one takes the name of its file" {
     expect(musicTitle(["name": "demo.m4a"]) == "demo.m4a")
-    expect(musicTitle(["trackTitle": "", "name": "demo.m4a"]) == "")
+    expect(musicTitle(["trackTitle": "", "name": "demo.m4a"]) == "demo.m4a")
     expect(musicTitle([]) == "")
 }
 

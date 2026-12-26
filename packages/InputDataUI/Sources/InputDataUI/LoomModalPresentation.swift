@@ -155,6 +155,7 @@ public enum LoomModals {
     fileprivate static let backdrop = ValuePipe<(HandlerWindow, NSPoint)>()
     public static var backdropDismissals: Signal<(HandlerWindow, NSPoint), NoError> { backdrop.signal() }
     public static func has(in window: PlatformWindow? = nil) -> Bool { LoomDocumentModal.presented.contains { modal in window.map { ($0 as? HandlerWindow).map { modal.isPresented(in: $0.native()) } ?? false } ?? true } }
+    public static func hasDialog(in window: HandlerWindow) -> Bool { LoomDocumentModal.presented.contains { $0.isPresented(in: window.native()) && ($0.content as? ModalPresentable)?.redirectMouseAfterClosing != true } }
     public static func blocksContent(in window: PlatformWindow) -> Bool { (window as? HandlerWindow).map { window in LoomDocumentModal.presented.contains { $0.blocksContentInteraction && $0.isPresented(in: window.native()) } } ?? false }
     public static func recordsKey(_ event: PlatformInputEvent, for view: LoomView?) -> Bool {
         guard let view, let window = view.window as? HandlerWindow, event.hostWindow === window else { return false }
@@ -235,7 +236,6 @@ public protocol ModalPresentable: LoomDocumentModalContent, LoomPresentable {
     var chromePlacement: Value? { get }
     var redirectMouseAfterClosing: Bool { get }
     var dynamicSize: Bool { get }
-    var handleEvents: Bool { get }
     var handleAllEvents: Bool { get }
     func becomeFirstResponder() -> Bool?
     func escapeKeyAction() -> KeyHandlerResult
@@ -430,7 +430,6 @@ public extension ModalPresentable {
     var isFullScreen: Bool { false }
     var chromePlacement: Value? { nil }
     var redirectMouseAfterClosing: Bool { false }
-    var handleEvents: Bool { true }
     var handleAllEvents: Bool { true }
     var containerBackground: PlatformColor { presentation.colors.background }
     var modalCornerRadius: CGFloat { cornerRadius }
@@ -446,7 +445,6 @@ public extension ModalPresentable {
     var modalTraits: LoomDocumentModal.Traits {
         let interactions = (modal?.hostState as? ModalChromeRecord)?.interactions
         var traits = LoomDocumentModal.Traits()
-        traits.handlesEvents = handleEvents
         traits.handlesAllEvents = handleAllEvents
         traits.redirectsMouse = redirectMouseAfterClosing
         traits.closable = closable

@@ -42,10 +42,10 @@ final class OpenChat {
     let navigation: LoomNavigationHost
     private var page: LoomScreenController?
 
-    init(_ base: MediaModeTestContext) {
+    init(_ base: MediaModeTestContext, isMain: Bool = false) {
         context = LoomMediaTestContext(account: base.account, accountManager: base.accountManager)
         let root = LoomScreenHost()
-        navigation = LoomNavigationHost(root, window)
+        navigation = LoomNavigationHost(root, window, isPrimary: isMain ? { _ in true } : nil)
         navigation.loadViewIfNeeded(NSRect(x: 0, y: 0, width: 600, height: 800))
         context.playbackWindow = window
         context.navigation = navigation
@@ -194,11 +194,11 @@ final class OpenChat {
 }
 
 extension ChatHistoryMediaModeTests {
-    func makeChat() throws -> OpenChat {
+    func makeChat(isMain: Bool = false) throws -> OpenChat {
         installPreviewHooks()
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let chat = OpenChat(try openAccount(at: root.path))
+        let chat = OpenChat(try openAccount(at: root.path), isMain: isMain)
         addTeardownBlock {
             chat.close()
             chat.window.close()
@@ -207,8 +207,8 @@ extension ChatHistoryMediaModeTests {
         return chat
     }
 
-    func openAnna(_ count: Int32 = 400, unread: Int32 = 0) throws -> OpenChat {
-        let chat = try makeChat()
+    func openAnna(_ count: Int32 = 400, unread: Int32 = 0, isMain: Bool = false) throws -> OpenChat {
+        let chat = try makeChat(isMain: isMain)
         chat.seed([anna], (1 ... count).map { message($0, in: anna, flags: $0 % 3 == 0 ? [] : .Incoming) }, unread: unread)
         chat.open(anna)
         return chat
@@ -223,6 +223,25 @@ extension ChatHistoryMediaModeTests {
         }
         XCTAssertEqual(heights[2], heights[0])
         XCTAssertGreaterThan(heights[1], heights[0] + 200)
+    }
+
+    func testAChatTakesADropDuringANoticeButNotBesideADialog() throws {
+        let chat = try openAnna(3, isMain: true)
+        let mainWindow = InputDataUIHooks.mainWindow
+        InputDataUIHooks.install(mainWindow: mainWindow, loomEnvironment: { _ in LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) } })
+        defer { InputDataUIHooks.install(mainWindow: mainWindow) }
+        func offered() -> [String] { chat.chat.chatDropActions(files: [], image: true).keys.sorted() }
+        let closeNotice = try XCTUnwrap(LoomAppUI.toast("Copied", for: chat.window))
+        XCTAssertTrue(LoomModals.has(in: chat.window))
+        XCTAssertEqual(offered(), ["file", "media"])
+        closeNotice()
+        for isRecorder in [false, true] {
+            let dialog = LoomScreenModal(UITestBootstrap.page())
+            dialog.handleAllEvents = !isRecorder
+            LoomScreens.present(dialog, for: chat.window)
+            XCTAssertEqual(offered(), [])
+            dialog.close()
+        }
     }
 
     func testChatPagesToTheStartInPlaceAndReturnsToTheNewest() throws {

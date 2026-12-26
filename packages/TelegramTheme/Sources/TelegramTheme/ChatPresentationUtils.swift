@@ -188,7 +188,6 @@ public final class TelegramChatColors {
     @usableFromInline let outgoingColors: BubbleColors
     private let imagesLock = NSLock()
     private var images: [ImageKey: LoomPixelImage] = [:]
-    private(set) var generatedPercentageImageCount: Int = 0
 
     public init(_ palette: ColorPalette, _: Bool) {
         self.palette = palette
@@ -217,9 +216,6 @@ public final class TelegramChatColors {
             return existing
         }
         images[key] = image
-        if case .percentage = key {
-            generatedPercentageImageCount += 1
-        }
         return image
     }
 

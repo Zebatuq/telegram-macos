@@ -1,5 +1,6 @@
 import Foundation
 @testable import PlatformServices
+import PlatformStandIns
 import XCTest
 
 final class DesktopMapViewTests: XCTestCase {
@@ -43,35 +44,8 @@ final class DesktopMapViewTests: XCTestCase {
         func reply(_ tile: DesktopMapTile, _ bytes: [UInt8]?) { waiting.removeValue(forKey: tile)?(bytes) }
     }
 
-    private final class Host: PlatformHost {
-        var frame: CGRect { didSet { changed?() } }
-        private var changed: (() -> Void)?
-        let isFlipped: Bool
-        init(_ size: CGSize, isFlipped: Bool) { (frame, self.isFlipped) = (CGRect(origin: .zero, size: size), isFlipped) }
-        var bounds: CGRect { frame }
-        var exposedBounds: CGRect { frame }
-        var isConcealed: Bool { false }
-        var isHidden = false
-        var alphaValue: CGFloat = 1
-        var hostWindow: PlatformWindow? { nil }
-        var parentHost: PlatformHost? { nil }
-        var subhosts: [PlatformHost] { [] }
-        func isWithin(_ ancestor: PlatformHost) -> Bool { self === ancestor }
-        func point(_ point: CGPoint, toHost target: PlatformHost?) -> CGPoint { point }
-        func point(_ point: CGPoint, fromHost source: PlatformHost?) -> CGPoint { point }
-        func rect(_ rect: CGRect, toHost target: PlatformHost?) -> CGRect { rect }
-        func rect(_ rect: CGRect, fromHost source: PlatformHost?) -> CGRect { rect }
-        func attachSlot(_ slot: PlatformHost, below sibling: PlatformHost?) {}
-        func removeFromSuperview() {}
-        func deliver(_ event: PlatformInputEvent) {}
-        func observeLayout(_ changed: @escaping () -> Void) -> PlatformObservation {
-            self.changed = changed
-            return PlatformBlockObservation { self.changed = nil }
-        }
-    }
-
     private final class Surface: DesktopMapSurface {
-        let content: Host
+        let content: StandInHost
         var host: PlatformHost { content }
         var onInput: ((PlatformInputEvent, CGPoint) -> Void)?
         var onMagnify: ((CGFloat, CGPoint) -> Void)?
@@ -79,7 +53,7 @@ final class DesktopMapViewTests: XCTestCase {
         var scale: CGFloat = 2 { didSet { onScaleChange?() } }
         var scene: DesktopMapScene? { didSet { shows += 1 } }
         var label: String?, isDark = false, radius: CGFloat = 0, shows = 0
-        init(_ size: CGSize, isFlipped: Bool = true) { content = Host(size, isFlipped: isFlipped) }
+        init(_ size: CGSize, isFlipped: Bool = true) { content = StandInHost(frame: CGRect(origin: .zero, size: size), isFlipped: isFlipped) }
         func show(_ scene: DesktopMapScene) { self.scene = scene }
         func setAccessibilityLabel(_ label: String) { self.label = label }
         func setAppearance(isDark: Bool) { self.isDark = isDark }

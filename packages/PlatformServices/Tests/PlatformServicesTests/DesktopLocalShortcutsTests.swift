@@ -1,39 +1,11 @@
 import Foundation
 import PlatformServices
+import PlatformStandIns
 import XCTest
 
 final class DesktopLocalShortcutsTests: XCTestCase {
-    private final class Host: DesktopInputHost {
-        let currentEvent: DesktopInputEvent? = nil
-        let mouseLocation = CGPoint.zero
-        let pressedMouseButtons = 0
-        let keyboardLanguages: [String] = []
-        let keyboardLanguage: String? = nil
-        let keyboardSelectionDidChange = Notification.Name("DesktopLocalShortcutsTests.selection")
-        let idleTime: TimeInterval = 0
-        func postEvent(_ event: DesktopInputEvent, atStart: Bool) {}
-    }
-
-    private final class Window: PlatformWindow {
-        let frame = CGRect.zero
-        let isKeyWindow = true
-        let canBecomeKey = true
-        let windowNumber = 7
-        let backingScaleFactor: CGFloat = 1
-        let visibleScreenFrame: CGRect? = nil
-        let contentHost: PlatformHost? = nil
-        let pointerLocation = CGPoint.zero
-        let isExposed = true
-        func hasFocus(in host: PlatformHost) -> Bool { false }
-        func orderFrontRegardless() {}
-        func setCaptureExclusion(_ rect: CGRect?) -> Bool { false }
-        func convertToScreen(_ rect: CGRect) -> CGRect { rect }
-        func convertFromScreen(_ rect: CGRect) -> CGRect { rect }
-        func host(at point: CGPoint) -> PlatformHost? { nil }
-    }
-
-    private let input = DesktopInput(host: Host())
-    private let window = Window()
+    private let input = DesktopInput(host: StandInInputHost())
+    private let window = StandInWindow(number: 7)
     private var received: [PlatformShortcutEvent] = []
     private var windows: [Int] = []
     private var observation: PlatformObservation?

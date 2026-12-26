@@ -1,5 +1,6 @@
 import XCTest
 @testable import PlatformServices
+import PlatformStandIns
 
 final class PlatformAccessibilityInspectionTests: XCTestCase {
     private class Node: PlatformAccessibilityNode {
@@ -31,53 +32,9 @@ final class PlatformAccessibilityInspectionTests: XCTestCase {
         func focusChanged(_ focused: Bool) { focus.append(focused) }
     }
 
-    private final class Window: PlatformWindow {
-        let frame = CGRect(x: 100, y: 100, width: 400, height: 300)
-        let isKeyWindow = true
-        let canBecomeKey = true
-        let windowNumber = 1
-        let backingScaleFactor: CGFloat = 1
-        let visibleScreenFrame: CGRect? = nil
-        let contentHost: PlatformHost? = nil
-        let pointerLocation = CGPoint.zero
-        let isExposed = true
-        func hasFocus(in host: PlatformHost) -> Bool { false }
-        func orderFrontRegardless() {}
-        func setCaptureExclusion(_ rect: CGRect?) -> Bool { false }
-        func convertToScreen(_ rect: CGRect) -> CGRect { rect }
-        func convertFromScreen(_ rect: CGRect) -> CGRect { rect }
-        func host(at point: CGPoint) -> PlatformHost? { nil }
-    }
-
-    private final class Host: PlatformHost {
-        var frame = CGRect(x: 0, y: 0, width: 400, height: 300)
-        var exposedBounds = CGRect(x: 0, y: 0, width: 400, height: 300)
-        var isHidden = false
-        var alphaValue: CGFloat = 1
-        let isFlipped = true
-        let parentHost: PlatformHost?
-        var window: PlatformWindow?
-
-        init(in parent: PlatformHost? = nil, window: PlatformWindow? = nil) { (parentHost, self.window) = (parent, window) }
-
-        var bounds: CGRect { frame }
-        var isConcealed: Bool { isHidden || parentHost?.isConcealed == true }
-        var hostWindow: PlatformWindow? { window ?? parentHost?.hostWindow }
-        var subhosts: [PlatformHost] { [] }
-        func isWithin(_ ancestor: PlatformHost) -> Bool { self === ancestor || parentHost?.isWithin(ancestor) == true }
-        func point(_ point: CGPoint, toHost target: PlatformHost?) -> CGPoint { point }
-        func point(_ point: CGPoint, fromHost source: PlatformHost?) -> CGPoint { point }
-        func rect(_ rect: CGRect, toHost target: PlatformHost?) -> CGRect { rect }
-        func rect(_ rect: CGRect, fromHost source: PlatformHost?) -> CGRect { rect }
-        func attachSlot(_ slot: PlatformHost, below sibling: PlatformHost?) {}
-        func removeFromSuperview() {}
-        func deliver(_ event: PlatformInputEvent) {}
-        func observeLayout(_ changed: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
-    }
-
-    private let window = Window()
-    private lazy var content = Host(window: window)
-    private lazy var panel = Host(in: content)
+    private let window = StandInWindow(frame: CGRect(x: 100, y: 100, width: 400, height: 300)), area = CGRect(x: 0, y: 0, width: 400, height: 300)
+    private lazy var content = StandInHost(frame: area, window: window)
+    private lazy var panel = StandInHost(frame: area, in: content)
 
     private func inspect(_ object: AnyObject) throws -> PlatformInspectedElement {
         try XCTUnwrap(Platform.headless().accessibility.inspect(object))
@@ -131,7 +88,7 @@ final class PlatformAccessibilityInspectionTests: XCTestCase {
         let element = try inspect(button)
         XCTAssertEqual(names(element.containers), names([button, row, panel, content, window]))
         for container in [button, row, panel, content, window] as [AnyObject] { XCTAssertTrue(element.isInside(container)) }
-        XCTAssertFalse(element.isInside(Host()) || element.isInside(Node()) || element.isInside(Window()))
+        XCTAssertFalse(element.isInside(StandInHost()) || element.isInside(Node()) || element.isInside(StandInWindow()))
         XCTAssertTrue(element.parent === row)
         XCTAssertEqual(element.windowFrame, window.frame)
         XCTAssertNil(try inspect(Node()).windowFrame)
@@ -182,16 +139,16 @@ final class PlatformAccessibilityInspectionTests: XCTestCase {
         content.alphaValue = 0
         XCTAssertFalse(element.isVisible(within: nil))
         content.alphaValue = 1
-        panel.exposedBounds = .zero
+        panel.exposed = .zero
         XCTAssertFalse(element.isVisible(within: nil))
         XCTAssertTrue(element.isOnScreen)
     }
 
     func testANodeWithoutAWindowIsNotOnScreen() throws {
-        let host = Host(), row = Node(in: host)
+        let host = StandInHost(frame: area), row = Node(in: host)
         XCTAssertFalse(try inspect(row).isOnScreen)
         XCTAssertFalse(try inspect(Node(in: row)).isOnScreen)
-        host.window = window
+        host.hostWindow = window
         XCTAssertTrue(try inspect(row).isOnScreen)
         XCTAssertTrue(try inspect(Node()).isOnScreen)
     }

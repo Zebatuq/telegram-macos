@@ -127,7 +127,8 @@ if portableOnly {
             .testTarget(
                 name: "WidgetRenderProcessTests",
                 dependencies: shared + ["WidgetRenderXPC", "WidgetServiceProbe", .product(name: "IsolatedServiceChecks", package: "PlatformIsolation"),
-                                        .product(name: "WidgetSandbox", package: "WidgetSandbox")],
+                                        .product(name: "WidgetSandbox", package: "WidgetSandbox"),
+                                        .product(name: "PlatformStandIns", package: "PlatformServices")],
                 path: "Tests/WidgetRenderProcessTests"),
         ]
     } else {

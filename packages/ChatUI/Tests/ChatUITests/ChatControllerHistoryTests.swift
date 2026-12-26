@@ -26,18 +26,19 @@ private let boris = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.Cloud
 
 private let offer = ChatInterfaceState.ChannelSuggestPost(amount: .init(amount: .init(value: 10, nanos: 0), currency: .stars), date: 1_900_000_000, mode: .new)
 
-private func channel(_ id: Int64, _ info: TelegramChannelInfo, flags: TelegramChannelFlags = [], rights: TelegramChatAdminRightsFlags? = nil, linked: Int64? = nil, username: String? = nil) -> TelegramChannel {
+func channel(_ id: Int64, _ info: TelegramChannelInfo, flags: TelegramChannelFlags = [], rights: TelegramChatAdminRightsFlags? = nil, linked: Int64? = nil, username: String? = nil) -> TelegramChannel {
     func peerId(_ id: Int64) -> PeerId { PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(id)) }
     return makeChatTestChannel(id: peerId(id), accessHash: .personal(5), title: "Channel \(id)", username: username, info: info, flags: flags, adminRights: rights.map(TelegramChatAdminRights.init(rights:)), linkedMonoforumId: linked.map(peerId))
 }
 
-private func message(_ id: Int32, in peer: Peer, from author: Peer? = nil, thread: Int64? = nil, namespace: Int32 = cloud, flags: StoreMessageFlags = .Incoming, tags: MessageTags = [], text: String? = nil, attributes: [MessageAttribute] = [], media: [Media] = []) -> StoreMessage {
+func message(_ id: Int32, in peer: Peer, from author: Peer? = nil, thread: Int64? = nil, namespace: Int32 = Namespaces.Message.Cloud, flags: StoreMessageFlags = .Incoming, tags: MessageTags = [], text: String? = nil, attributes: [MessageAttribute] = [], media: [Media] = []) -> StoreMessage {
     StoreMessage(id: MessageId(peerId: peer.id, namespace: namespace, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: thread, timestamp: 1_790_000_000 + id * 60, flags: flags, tags: tags,
                  globalTags: [], localTags: [], forwardInfo: nil, authorId: (author ?? peer).id, text: text ?? "\(id)" + String(repeating: " words that wrap", count: id % 11 == 0 ? 20 : Int(id % 5)), attributes: attributes, media: media)
 }
 
 final class OpenChat {
     let context: LoomMediaTestContext
+    var me: Peer { makeChatTestUser(id: context.peerId, firstName: "Me") }
     let window = UITestBootstrap.keyWindow(size: CGSize(width: 600, height: 800))
     let navigation: LoomNavigationHost
     private var page: LoomScreenController?
@@ -77,7 +78,7 @@ final class OpenChat {
     func update(_ peers: [Peer]) { write { $0.updatePeersInternal(peers, update: { $1 }) } }
 
     func seed(_ peers: [Peer], _ messages: [StoreMessage], unread: Int32 = 0, hole: ClosedRange<Int32>? = nil) {
-        update(peers + [makeChatTestUser(id: context.peerId, firstName: "Me")])
+        update(peers + [me])
         add(messages, .Random)
         write { transaction in
             for (peerId, messages) in Dictionary(grouping: messages.filter { $0.id.namespace == cloud }, by: { $0.id.peerId }) {
@@ -188,6 +189,10 @@ final class OpenChat {
         }
     }
 
+    var pinnedBar: (id: Int32, canUnpin: Bool)? {
+        guard case let .pinned(message, _, canUnpin)? = chat.genericView.header.state.pinnedValue else { return nil }
+        return (message.messageId.id, canUnpin)
+    }
     var text: String { state.interfaceState.inputState.inputText }
     var forwards: [MessageId] { state.interfaceState.forwardMessageIds }
     var sent: [Message] { history.list.compactMap { ($0 as? ChatHistoryMessageRow)?.message }.filter { $0.id.namespace == Namespaces.Message.Local } }
@@ -660,6 +665,49 @@ extension ChatHistoryMediaModeTests {
             chat.open(anna, mode: mode)
             XCTAssertEqual(chat.ids, ids)
         }
+    }
+
+    func testPinnedBarOfAGroupHidesOrUnpinsAsTheRightsSay() throws {
+        let chat = try makeChat(), environment = AlertsLoomScreens.environment, asked = expectation(description: "asked to unpin")
+        AlertsLoomScreens.environment = { _ in
+            asked.fulfill()
+            return nil
+        }
+        addTeardownBlock { AlertsLoomScreens.environment = environment }
+        func group(_ banned: TelegramChatBannedRightsFlags) -> TelegramGroup {
+            makeChatTestGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(70)), title: "Group", participantCount: 3, defaultBannedRights: .init(flags: banned, untilDate: .max))
+        }
+        let members = group(.banPinMessages)
+        func close(_ id: Int32) { chat.chat.chatInteraction.updatePinned(MessageId(peerId: members.id, namespace: cloud, id: id), true, false, false) }
+        chat.seed([members], (1 ... 30).map { message($0, in: members, tags: $0 == 20 ? .pinned : []) })
+        chat.open(members)
+        XCTAssertTrue(chat.reach { chat.pinnedBar?.id == 20 })
+        XCTAssertEqual(chat.pinnedBar?.canUnpin, false)
+        close(20)
+        XCTAssertTrue(chat.reach(within: 3) { chat.pinnedBar == nil })
+        chat.close()
+        chat.open(members)
+        XCTAssertNil(chat.pinnedBar)
+        chat.add([message(31, in: members, tags: .pinned)])
+        XCTAssertTrue(chat.reach(within: 3) { chat.pinnedBar?.id == 31 })
+        chat.update([group([])])
+        XCTAssertTrue(chat.reach(within: 3) { chat.pinnedBar?.canUnpin == true })
+        close(31)
+        wait(for: [asked], timeout: 3)
+        XCTAssertEqual(chat.pinnedBar?.id, 31)
+    }
+
+    func testPinnedBarOfAPrivateChatHidesOnlyOnceTheServerSaysSo() throws {
+        let chat = try makeChat(), loaded = CachedUserData().withUpdatedPhoto(.known(nil))
+        chat.seed([anna], (1 ... 30).map { message($0, in: anna, tags: $0 == 20 ? .pinned : []) })
+        chat.open(anna)
+        XCTAssertTrue(chat.reach { chat.pinnedBar?.canUnpin == true })
+        for (data, canUnpin) in [(loaded, false), (CachedUserData(), true), (loaded, false), (loaded.withUpdatedCanPinMessages(true), true), (loaded, false)] {
+            chat.write { $0.updatePeerCachedData(peerIds: [anna.id], update: { _, _ in data }) }
+            XCTAssertTrue(chat.reach(within: 3) { chat.pinnedBar?.canUnpin == canUnpin })
+        }
+        chat.chat.chatInteraction.updatePinned(MessageId(peerId: anna.id, namespace: cloud, id: 20), true, false, false)
+        XCTAssertTrue(chat.reach(within: 3) { chat.pinnedBar == nil })
     }
 
     func testSavedMessagesOpenBeforeUnknownTagImagesLoad() throws {

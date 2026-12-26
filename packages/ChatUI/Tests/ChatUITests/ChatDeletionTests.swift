@@ -40,11 +40,8 @@ extension ChatHistoryMediaModeTests {
         func group(_ id: Int64, _ role: TelegramGroupRole) -> TelegramGroup {
             makeChatTestGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(id)), title: "Club", participantCount: 3, role: role)
         }
-        func channel(_ id: Int64, _ info: TelegramChannelInfo, _ rights: TelegramChatAdminRightsFlags?) -> TelegramChannel {
-            makeChatTestChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(id)), accessHash: .personal(5), title: "Club", info: info, adminRights: rights.map(TelegramChatAdminRights.init(rights:)))
-        }
         let member = group(30, .member), owned = group(31, .creator(rank: nil))
-        let supergroup = channel(32, .group(.init(flags: [])), nil), posts = channel(33, .broadcast(.init(flags: [])), .canPostMessages)
+        let supergroup = channel(32, .group(.init(flags: []))), posts = channel(33, .broadcast(.init(flags: [])), rights: .canPostMessages)
         func message(_ id: Int32, in peer: Peer, from author: Peer, hours: Int32, namespace: Int32 = Namespaces.Message.Cloud, attributes: [MessageAttribute] = [], media: [Media] = []) -> StoreMessage {
             StoreMessage(id: MessageId(peerId: peer.id, namespace: namespace, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: now - hours * 60 * 60, flags: author.id == me.id ? [] : .Incoming, tags: [],
                          globalTags: [], localTags: [], forwardInfo: nil, authorId: author.id, text: "Message \(id)", attributes: attributes, media: media)

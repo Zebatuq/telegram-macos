@@ -494,6 +494,11 @@ public final class ChatPresentationInterfaceState: Equatable {
     public var canPinMessageInPeer: Bool {
         return PinnedMessagesPanel.canUnpin(in: peer, allowedInDialog: canPinMessage)
     }
+
+    public var canUnpinFromHeader: Bool {
+        let isUnknownUser = peer is TelegramUser && (cachedData as? CachedUserData)?.photo ?? .unknown == .unknown
+        return canPinMessageInPeer || isUnknownUser
+    }
     
     public var canReplyInRestrictedMode: Bool {
         if state == .normal || peer?.isChannel == true {

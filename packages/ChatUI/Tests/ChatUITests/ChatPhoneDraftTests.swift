@@ -13,16 +13,6 @@ private let anna = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudU
 private let boris = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(21)), accessHash: .personal(5), firstName: "Boris")
 private let longAgo: Int32 = 1_790_009_000
 
-private func channel(_ id: Int64, _ info: TelegramChannelInfo, _ flags: TelegramChannelFlags, linked: Int64? = nil) -> TelegramChannel {
-    func peerId(_ id: Int64) -> PeerId { PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(id)) }
-    return makeChatTestChannel(id: peerId(id), accessHash: .personal(5), title: "Channel \(id)", info: info, flags: flags, adminRights: .init(rights: .all), linkedMonoforumId: linked.map(peerId))
-}
-
-private func message(_ id: Int32, in peerId: PeerId, thread: Int64? = nil, namespace: Int32 = Namespaces.Message.Cloud, flags: StoreMessageFlags = .Incoming) -> StoreMessage {
-    StoreMessage(id: MessageId(peerId: peerId, namespace: namespace, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: thread, timestamp: 1_790_000_000 + id * 60, flags: flags, tags: [],
-                 globalTags: [], localTags: [], forwardInfo: nil, authorId: anna.id, text: "message \(id)", attributes: [], media: [])
-}
-
 private func reply(to id: Int32) -> EngineMessageReplySubject {
     EngineMessageReplySubject(messageId: MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: id), quote: nil, innerSubject: nil)
 }
@@ -122,7 +112,7 @@ private extension OpenChat {
 extension ChatHistoryMediaModeTests {
     private func openAnna(_ stored: SynchronizeableChatInputState? = nil) throws -> OpenChat {
         let chat = try makeChat()
-        chat.seed([anna], (1 ... 60).map { message($0, in: anna.id) })
+        chat.seed([anna], (1 ... 60).map { message($0, in: anna, text: "message \($0)") })
         if let stored { chat.phone(stored) }
         chat.open(anna)
         XCTAssertEqual(chat.field, stored?.text ?? "")
@@ -130,9 +120,9 @@ extension ChatHistoryMediaModeTests {
     }
 
     private func makeDirect() throws -> (chat: OpenChat, direct: TelegramChannel, topics: [Int64]) {
-        let news = channel(40, .broadcast(.init(flags: [])), .isCreator, linked: 41), direct = channel(41, .group(.init(flags: [])), .isMonoforum, linked: 40)
+        let news = channel(40, .broadcast(.init(flags: [])), flags: .isCreator, rights: .all, linked: 41), direct = channel(41, .group(.init(flags: [])), flags: .isMonoforum, rights: .all, linked: 40)
         let topics = [anna.id.toInt64(), boris.id.toInt64()], chat = try makeChat()
-        chat.seed([anna, boris, news, direct], (1 ... 40).map { message($0, in: direct.id, thread: topics[Int($0 % 2)]) })
+        chat.seed([anna, boris, news, direct], (1 ... 40).map { message($0, in: direct, from: anna, thread: topics[Int($0 % 2)]) })
         return (chat, direct, topics)
     }
 
@@ -261,7 +251,7 @@ extension ChatHistoryMediaModeTests {
     func testTextSurvivesTheClearingAfterAReturnToTheChat() throws {
         for isTyped in [true, false] {
             let chat = try openAnna(), text = isTyped ? "typed on the Mac" : "from the phone"
-            chat.seed([boris], (1 ... 5).map { message($0, in: boris.id) })
+            chat.seed([boris], (1 ... 5).map { message($0, in: boris, from: anna) })
             if isTyped { chat.type(text) } else { chat.take(draft(text, at: longAgo)) }
             chat.close()
             chat.open(boris)
@@ -293,7 +283,7 @@ extension ChatHistoryMediaModeTests {
 
     func testTextTypedHereSurvivesTheClearingBehindScheduledMessages() throws {
         let chat = try openAnna(), below = chat.chat
-        chat.add([message(1, in: anna.id, namespace: Namespaces.Message.ScheduledCloud, flags: [])])
+        chat.add([message(1, in: anna, namespace: Namespaces.Message.ScheduledCloud, flags: [])])
         chat.type("typed on the Mac")
         chat.leaveWindow()
         chat.open(anna, mode: .scheduled)
@@ -308,7 +298,7 @@ extension ChatHistoryMediaModeTests {
 
     func testTextTypedBehindScheduledMessagesSurvivesTheClearing() throws {
         let chat = try openAnna(), below = chat.chat.chatInteraction
-        chat.add([message(1, in: anna.id, namespace: Namespaces.Message.ScheduledCloud, flags: [])])
+        chat.add([message(1, in: anna, namespace: Namespaces.Message.ScheduledCloud, flags: [])])
         chat.open(anna, mode: .scheduled)
         chat.type("typed on the Mac")
         chat.close()
@@ -525,7 +515,7 @@ extension ChatHistoryMediaModeTests {
     func testStoredTextTypedHereSurvivesTheClearingAndLeavingTheChat() throws {
         let ways: [(String, (OpenChat) -> Void)] = [
             ("another chat", { chat in
-                chat.seed([boris], (1 ... 5).map { message($0, in: boris.id) })
+                chat.seed([boris], (1 ... 5).map { message($0, in: boris, from: anna) })
                 chat.open(boris)
             }),
             ("chat closes", { $0.close() }),
@@ -644,8 +634,8 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testPhoneDraftOfATopicSurvivesAClick() throws {
-        let chat = try makeChat(), forum = channel(54, .group(.init(flags: [])), .isForum)
-        chat.seed([forum, anna], (1 ... 60).map { message($0, in: forum.id, thread: 7) })
+        let chat = try makeChat(), forum = channel(54, .group(.init(flags: [])), flags: .isForum, rights: .all)
+        chat.seed([forum, anna], (1 ... 60).map { message($0, in: forum, from: anna, thread: 7) })
         chat.phone(draft("general", at: longAgo), in: forum.id)
         chat.open(forum, topic: 7)
         XCTAssertEqual(chat.field, "")
@@ -755,10 +745,10 @@ extension ChatHistoryMediaModeTests {
             } else {
                 chat.take(draft("next", at: longAgo))
             }
-            chat.add([message(61, in: anna.id, namespace: Namespaces.Message.Local, flags: .Unsent)])
+            chat.add([message(61, in: anna, namespace: Namespaces.Message.Local, flags: .Unsent)])
             chat.waitForSending(1)
             chat.phone(nil)
-            chat.write { $0.updateMessage(id, update: { _ in .update(message(61, in: anna.id, flags: [])) }) }
+            chat.write { $0.updateMessage(id, update: { _ in .update(message(61, in: anna, flags: [])) }) }
             chat.waitForSending(0)
             chat.click()
             XCTAssertEqual(chat.field, "next")
@@ -851,12 +841,12 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testShowingAPhoneDraftDoesNotTellThePeerWeAreTyping() throws {
-        let typings = Atomic<Int>(value: 0), chat = try makeChat(), group = channel(62, .group(.init(flags: [])), [])
+        let typings = Atomic<Int>(value: 0), chat = try makeChat(), group = channel(62, .group(.init(flags: [])), rights: .all)
         OfflineRequests.received = { request in
             if String(describing: request.metadata).contains("setTyping"), request.payload.range(of: Data([62, 0, 0, 0, 0, 0, 0, 0])) != nil { _ = typings.modify { $0 + 1 } }
         }
         addTeardownBlock { OfflineRequests.received = nil }
-        chat.seed([group, anna], (1 ... 60).map { message($0, in: group.id) })
+        chat.seed([group, anna], (1 ... 60).map { message($0, in: group, from: anna) })
         chat.open(group)
         chat.phone(draft("from the phone", at: now), in: group.id)
         chat.click()
@@ -869,7 +859,7 @@ extension ChatHistoryMediaModeTests {
 
     func testPhoneDraftAppearsOnReturnFromAnotherPage() throws {
         let chat = try openAnna(), below = chat.chat
-        chat.seed([boris], (1 ... 5).map { message($0, in: boris.id) })
+        chat.seed([boris], (1 ... 5).map { message($0, in: boris, from: anna) })
         chat.open(boris)
         chat.phone(draft("from the phone", at: now))
         chat.close()

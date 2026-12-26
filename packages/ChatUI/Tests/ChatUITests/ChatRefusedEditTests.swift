@@ -7,6 +7,7 @@ import LoomUI
 import NetworkPrimitives
 import Postbox
 import SwiftSignalKit
+import TelegramContext
 @testable import TelegramCore
 import TelegramTheme
 import XCTest
@@ -98,10 +99,7 @@ extension ChatHistoryMediaModeTests {
             for id in 1 ... 60 { RefusedEdits.shared.take(MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: Int32(id)), account: chat.context.peerId) }
         }
         for peer in [anna, boris] {
-            chat.seed([peer], (1 ... 60).map { id in
-                StoreMessage(id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1_790_000_000 + id * 60, flags: [], tags: [],
-                             globalTags: [], localTags: [], forwardInfo: nil, authorId: chat.context.peerId, text: "message \(id)", attributes: [], media: [])
-            })
+            chat.seed([peer], (1 ... 60).map { message($0, in: peer, from: chat.me, flags: [], text: "message \($0)") })
         }
         chat.open(anna)
         return (chat, requests)
@@ -269,6 +267,27 @@ extension ChatHistoryMediaModeTests {
         chat.close()
         chat.open(anna)
         XCTAssertTrue(chat.reach(within: 3) { chat.edited == "typed for ten minutes" })
+    }
+
+    func testRescheduledMessageKeepsItsLookAndTellsAboutARefusal() throws {
+        applyMacEnglishStrings()
+        let (chat, requests) = try openEditing(), id = MessageId(peerId: anna.id, namespace: Namespaces.Message.ScheduledCloud, id: 1)
+        let rich = RichTextMessageAttribute(instantPage: InstantPage(blocks: [.paragraph(.plain("telegram.org"))], media: [:], isComplete: true, rtl: false, url: "", views: nil), fullInstantPage: nil)
+        AppActions.register(.featureSelectDate) { _, input in input.5(Date(timeIntervalSince1970: 1_900_000_000), nil) }
+        addTeardownBlock { AppActions.unregister(.featureSelectDate) }
+        chat.add([message(1, in: anna, from: chat.me, namespace: id.namespace, flags: [], text: "telegram.org", attributes: [InvertMediaMessageAttribute(), rich])], .Random)
+        chat.close()
+        chat.open(anna, mode: .scheduled)
+        var items: [ContextMenuItem] = []
+        let menu = chatMenuItems(for: chat.write { $0.getMessage(id)! }, entry: nil, textLayout: nil, chatInteraction: chat.chat.chatInteraction).start(next: { items = $0 })
+        XCTAssertTrue(chat.reach { !items.isEmpty })
+        menu.dispose()
+        items.first { $0.title == "Re-schedule" }?.handler?()
+        XCTAssertTrue(chat.reach { requests.held.with { $0.count } == 1 })
+        let flags = try XCTUnwrap(requests.held.with { $0.first?.payload.dropFirst(4).prefix(4) }).reversed().reduce(0) { $0 << 8 | Int($1) }
+        XCTAssertEqual([1, 16, 23].filter { flags & 1 << $0 == 0 }, [], "no preview, text above, rich text")
+        requests.answer("SCHEDULE_DATE_INVALID")
+        XCTAssertTrue(chat.reach(within: 3) { requests.toasts == 1 })
     }
 
     func testRefusedEditWaitsUnderACoveringWindow() throws {

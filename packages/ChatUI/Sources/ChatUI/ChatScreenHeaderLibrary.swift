@@ -105,7 +105,7 @@ enum ChatScreenHeaderLibrary {
             } else {
                 translation = nil
             }
-            return .pinned(pinnedMessageId, translation, doNotChangeTable: interfaceState.chatLocation.threadId != nil)
+            return .pinned(pinnedMessageId, translation, canUnpin: interfaceState.canUnpinFromHeader)
         }
 
         let value: ChatHeaderState.Value

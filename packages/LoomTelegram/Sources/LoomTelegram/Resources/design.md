@@ -871,7 +871,7 @@ Text someone else wrote (a web page's `alert`/`confirm`, a bot name or a page-su
 `let picked = await ui.menu(items)` is the same menu without an event: it resolves to the picked item's `id`, or nil when the menu closes without a pick. Use it where the document can't declare a named handler (the `chat.header.*` documents) or where the branch is short and local:
 ```
 .onMenu {
-    let picked = await ui.menu(pinnedMenuItems())
+    let picked = await ui.menu(pinnedMenuItems(p.canUnpin))
     if picked == "hide" { chatHeader.hidePinned(ns) }
 }
 ```

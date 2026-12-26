@@ -306,7 +306,8 @@ extension ChatController {
                 value.inviteRequestsPendingPeers != oldValue.inviteRequestsPendingPeers, value.threadInfo?.isClosed != oldValue.threadInfo?.isClosed,
                 value.translateState != oldValue.translateState, value.savedMessageTags != oldValue.savedMessageTags,
                 value.connectedBot != oldValue.connectedBot, value.adMessage != oldValue.adMessage,
-                value.removePaidMessageFeeData != oldValue.removePaidMessageFeeData, value.managedBotNeedsPhoto != oldValue.managedBotNeedsPhoto
+                value.removePaidMessageFeeData != oldValue.removePaidMessageFeeData, value.managedBotNeedsPhoto != oldValue.managedBotNeedsPhoto,
+                value.canUnpinFromHeader != oldValue.canUnpinFromHeader
             ].map(Value.bool))
         ])
     }

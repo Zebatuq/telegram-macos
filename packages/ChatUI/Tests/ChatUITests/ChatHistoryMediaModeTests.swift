@@ -363,7 +363,7 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     var recentlyUserPeerIds: Signal<[PeerId], NoError> { .single([]) }
     let cancelGlobalSearch = ValuePromise<Bool>(false)
     weak var navigation: LoomNavigationHost?
-    lazy var bindings = AccountContextBindings(rootNavigation: { [unowned self] in navigation! })
+    lazy var bindings = AccountContextBindings(rootNavigation: { [unowned self] in navigation! }, entertainment: { LoomController() })
     var isFrozen: Bool { false }; var cloudThemeList: Signal<[TelegramTheme], NoError> { .single([]) }
     lazy var peerChannelMemberCategoriesContextsManager = PeerChannelMemberCategoriesContextsManager(engine, account: account)
     var premiumLimits: PremiumLimitConfig { PremiumLimitConfig(appConfiguration: appConfiguration) }

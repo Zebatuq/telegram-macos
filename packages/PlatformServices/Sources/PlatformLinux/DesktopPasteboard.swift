@@ -165,8 +165,6 @@ public final class DesktopPasteboard: PlatformPasteboard {
         return isOwner
     }
 
-    public func writeFileURLs(_ urls: [URL]) -> Bool { write(fileURLs: urls, images: []) }
-
     public func copyImage(_ image: PlatformImage) -> Bool { write(fileURLs: [], images: [image]) }
 
     public func write(fileURLs: [URL], images: [PlatformImage]) -> Bool {

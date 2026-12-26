@@ -3,6 +3,8 @@ import PlatformServices
 import XCTest
 @testable import InputView
 #if canImport(ChatInputText)
+import InAppSettings
+import Postbox
 @testable import ChatInputText
 #endif
 #if canImport(AppKit)
@@ -37,6 +39,23 @@ final class RichTextCopyTests: XCTestCase {
             XCTAssertNil(board.data(forType: .rtf))
         }
     }
+
+    #if canImport(ChatInputText)
+    func testWithoutTextFormattingOtherProgramsGetPlainText() throws {
+        let services = Platform.current, setting = FastSettings.enableRTF, board = MemoryPasteboard()
+        Platform.install(Platform.headless(pasteboard: board))
+        defer { Platform.install(services); FastSettings.enableRTF = setting }
+        let copy = ChatTextCopy(text: "a b", attributes: [.bold(0 ..< 1), .url(2 ..< 3, "https://example.org")])
+        for isOn in [false, true] {
+            FastSettings.enableRTF = isOn
+            XCTAssertTrue(copy.write())
+            XCTAssertEqual(board.types.contains { [.html, .rtf].contains($0) }, isOn)
+            XCTAssertEqual(board.string(forType: .string), "a b")
+            let data = try XCTUnwrap(board.data(forType: Self.telegram))
+            XCTAssertEqual(try AdaptedPostboxDecoder().decode(ChatTextInputState.self, from: data), copy.state)
+        }
+    }
+    #endif
 
     func testEveryStyleHasItsMark() {
         let cases: [(RichTextCopy.Style, String, String)] = [

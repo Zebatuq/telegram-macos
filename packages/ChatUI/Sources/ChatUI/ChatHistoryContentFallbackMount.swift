@@ -362,7 +362,7 @@ final class ChatHistoryContentFallbackMount {
     private func copy(_ range: NSRange, from label: TelegramTextLayout) {
         let interactions = label.interactions
         guard mayCopy(label), interactions.copy?() != true, mayCopy(label), !interactions.copyValue(label.value, range) else { return }
-        if mayCopy(label), let text = label.value.substring(range) { LoomView.copyPlainText(text) }
+        if mayCopy(label), let text = label.value.substring(range) { Platform.current.pasteboard.copy(text) }
     }
 
     private func updateKeyboardFocus(_ focused: Bool, in canvas: LoomView) {
@@ -475,7 +475,7 @@ final class ChatHistoryContentFallbackMount {
         let title = link.map { interactions.localizeLinkCopy($0.1) } ?? localizedString("Text.Copy")
         let copyItem = ContextMenuItem(title, handler: { [weak self, weak label] in
             guard let self, let label, self.texts[slot]?.label === label, self.mayCopy(label) else { return }
-            if let address { LoomView.copyPlainText(address) }
+            if let address { Platform.current.pasteboard.copy(address) }
             else { self.copy(range, from: label) }
         }, itemImage: MenuAnimation.menu_copy.rawValue)
         var items = [copyItem]

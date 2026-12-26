@@ -41,7 +41,7 @@ public extension LoomView {
         LoomMenuHost.show(TextViewFormattedDateData.menuDocument, bundle: .module, data: facts, event: event, for: self) { id in
             if id == "translate" { translate?() }
             guard id == "copy", !request.selectionOnly || request.selectionRange != nil else { return }
-            if let resolved { LoomView.copyPlainText(resolved) }
+            if let resolved { Platform.current.pasteboard.copy(resolved) }
             else if let attributed, copyAttributed?(attributed) == true { return }
             else { LoomView.copyTextToPasteboard(text) }
         }
@@ -49,14 +49,7 @@ public extension LoomView {
 
     @discardableResult
     static func copyTextToPasteboard(_ text: String) -> Bool {
-        if LinkHooks.executor?.copyAttributedString(NSAttributedString(string: text)) != true { copyPlainText(text) }
+        if LinkHooks.executor?.copyAttributedString(NSAttributedString(string: text)) != true { Platform.current.pasteboard.copy(text) }
         return true
-    }
-
-    static func copyPlainText(_ text: String) {
-        let pb = Platform.current.pasteboard
-        pb.clearContents()
-        pb.declareTypes([.string])
-        pb.setString(text, forType: .string)
     }
 }

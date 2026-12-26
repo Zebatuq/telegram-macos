@@ -337,7 +337,7 @@ final class GalleryCaptionPanel {
             let selection = photo.menuSelection
             showCopyMenu(localizedString("Text.Copy"), event: event) {
                 if let selection {
-                    LoomView.copyPlainText(selection)
+                    Platform.current.pasteboard.copy(selection)
                 }
             }
             return
@@ -352,10 +352,10 @@ final class GalleryCaptionPanel {
         let interactions = section.interactions
         showCopyMenu(title, event: event) {
             if let resolved {
-                LoomView.copyPlainText(resolved)
+                Platform.current.pasteboard.copy(resolved)
             } else if let selected, interactions.copy?() != true {
                 let text = section.content.original.attributedSubstring(from: selected)
-                if !interactions.copyAttributedString(text) { LoomView.copyPlainText(text.string) }
+                if !interactions.copyAttributedString(text) { Platform.current.pasteboard.copy(text.string) }
             }
         }
     }

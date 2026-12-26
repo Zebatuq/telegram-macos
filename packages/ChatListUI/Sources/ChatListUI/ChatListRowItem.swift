@@ -80,7 +80,7 @@ final class ChatListMiniAppMenu {
     private let selections = NSMapTable<Element, Selection>(keyOptions: [.weakMemory, .objectPointerPersonality], valueOptions: .strongMemory)
     private let copy: (String) -> Void
 
-    init(copy: @escaping (String) -> Void = LoomView.copyPlainText) {
+    init(copy: @escaping (String) -> Void = { Platform.current.pasteboard.copy($0) }) {
         self.copy = copy
     }
 

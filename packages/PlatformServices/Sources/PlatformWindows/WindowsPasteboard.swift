@@ -75,11 +75,6 @@ public final class WindowsPasteboard: PlatformPasteboard {
     }
 
     @discardableResult
-    public func clearContents() -> Int {
-        declareTypes([])
-    }
-
-    @discardableResult
     public func declareTypes(_ types: [PlatformPasteboardType]) -> Int {
         let concealed = types.contains(.concealed)
         let entries = concealed ? Self.privacyEntries() : []
@@ -227,11 +222,6 @@ public final class WindowsPasteboard: PlatformPasteboard {
     @discardableResult
     public func copyImage(_ image: PlatformImage) -> Bool {
         write(fileURLs: [], images: [image])
-    }
-
-    @discardableResult
-    public func writeFileURLs(_ urls: [URL]) -> Bool {
-        write(fileURLs: urls, images: [])
     }
 
     @discardableResult

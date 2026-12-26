@@ -29,7 +29,7 @@ public final class GalleryRecognition {
     private var result: AnyObject?
     private var translation: AnyObject?
     private var codes: [Any] = []
-    private var selectedTextValue: String?
+    public private(set) var selectedText: String?
     private var subjectShown: (() -> Void)?
     private let images = LoomPickedImages(limit: 1)
     private let screen: LoomEmbeddedScreen
@@ -69,7 +69,7 @@ public final class GalleryRecognition {
     private func handle(_ name: String, _ arguments: [Value]) {
         switch name {
         case "selection":
-            selectedTextValue = arguments.first?.asString
+            selectedText = arguments.first?.asString
         case "openBarcode":
             if let barcode = barcode(arguments.first) {
                 open(barcode)
@@ -296,7 +296,7 @@ public final class GalleryRecognition {
     }
 
     public var hasSelectedText: Bool {
-        return selectedTextValue != nil
+        return selectedText != nil
     }
 
     public func cancelSelection() {
@@ -304,17 +304,11 @@ public final class GalleryRecognition {
     }
 
     public func copySelectedText() -> Bool {
-        guard let selectedText = selectedTextValue else {
+        guard let selectedText else {
             return false
         }
-        let pasteboard = Platform.current.pasteboard
-        pasteboard.clearContents()
-        pasteboard.setString(selectedText, forType: .string)
+        Platform.current.pasteboard.copy(selectedText)
         return true
-    }
-
-    public var selectedText: String? {
-        return selectedTextValue
     }
 }
 

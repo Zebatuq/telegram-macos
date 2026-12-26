@@ -83,6 +83,8 @@ public extension PlatformPasteboard {
 
     @discardableResult func copyImage(_ image: PlatformImage) -> Bool { false }
 
+    @discardableResult func writeFileURLs(_ urls: [URL]) -> Bool { write(fileURLs: urls, images: []) }
+
     @discardableResult func copy(_ string: String) -> Bool {
         clearContents()
         return setString(string, forType: .string)

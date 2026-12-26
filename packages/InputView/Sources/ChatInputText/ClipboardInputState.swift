@@ -1,20 +1,18 @@
 import Foundation
+import InAppSettings
 import Postbox
 import PlatformServices
 
-public func copyToClipboard(_ input: ChatTextInputState) -> Void {
+public func copyToClipboard(_ input: ChatTextInputState) {
     let pb = Platform.current.pasteboard
     pb.clearContents()
     pb.declareTypes([PlatformPasteboardType("TelegramTextPboardType"), .string])
-
-    let encoder = AdaptedPostboxEncoder()
-    let encoded = try? encoder.encode(input)
-    
-    if let data = encoded {
+    if let data = try? AdaptedPostboxEncoder().encode(input) {
         pb.setData(data, forType: PlatformPasteboardType("TelegramTextPboardType"))
-        pb.setString(input.inputText, forType: .string)
     }
+    pb.setString(input.inputText, forType: .string)
 }
+
 public func copyRichTextToClipboard(_ input: ChatTextInputState) -> Bool {
     let whole = ChatTextInputState(inputText: input.inputText, selectionRange: 0 ..< input.inputText.utf16.count, attributes: input.attributes)
     return copyToClipboard(whole, rtf: chatTextInputCopyText(chatInputStateText(input.inputText, attributes: input.attributes)))
@@ -22,6 +20,10 @@ public func copyRichTextToClipboard(_ input: ChatTextInputState) -> Bool {
 
 public func copyToClipboard(_ input: ChatTextInputState, rtf text: NSAttributedString) -> Bool {
     guard !text.string.isEmpty else { return false }
+    guard FastSettings.enableRTF else {
+        copyToClipboard(input)
+        return true
+    }
     let pb = Platform.current.pasteboard
     pb.clearContents()
     #if canImport(Darwin)

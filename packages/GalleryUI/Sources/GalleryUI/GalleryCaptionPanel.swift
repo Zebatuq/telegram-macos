@@ -126,16 +126,12 @@ final class GalleryCaptionPanel {
         registry.removeAll()
         screen.view.nativeParagraphText = photo?.text ?? message.map { _ in LoomCoreTextBackend.Label.empty }
         var theme = screen.view.theme
-        let filter = message == nil ? nil : contentFilter
+        let content = presentation.contentFilter
+        let filter = message == nil || content.isIdentity ? nil : LoomHostTextContentFilter(id: content, applyBGRA: content.applyBGRA)
         if theme.hostTextContentFilter?.id != filter?.id {
             theme.hostTextContentFilter = filter
             screen.view.performPresentationUpdate { screen.view.theme = theme }
         }
-    }
-
-    private var contentFilter: LoomHostTextContentFilter? {
-        let filter = presentation.contentFilter
-        return filter.isIdentity ? nil : .init(id: filter, applyBGRA: filter.applyBGRA)
     }
 
     func refresh(animated: Bool) {
@@ -154,7 +150,6 @@ final class GalleryCaptionPanel {
         let generation = folding.begin()
         let current = layoutFrame
         let union = view.frame.union(final)
-        let measured = { [view] in view.parentHost?.measuredFromBottom($0) ?? $0 }
         view.frame = union
         setBox(GalleryCaptionFold.insets(of: measured(current), in: measured(union)))
         screen.view.updateNow()
@@ -169,6 +164,8 @@ final class GalleryCaptionPanel {
             self.screen.view.updateNow()
         }
     }
+
+    private func measured(_ frame: CGRect) -> CGRect { view.parentHost?.measuredFromBottom(frame) ?? frame }
 
     private func cancelFold() {
         if folding.cancel() { setBox((0, 0)) }
@@ -262,7 +259,7 @@ final class GalleryCaptionPanel {
         switch event {
         case "captionWheel":
             guard args.count == 2 else { return }
-            if let height = args[0].asDouble { view.frame.size.height = height }
+            if let height = args[0].asDouble { view.frame = measured(CGRect(origin: measured(view.frame).origin, size: CGSize(width: view.frame.width, height: height))) }
             if args[1] != .null { screen.handle("scrollTo", [args[1]]) }
         case "captionTap":
             guard let index = args.first?.asInt, let message,
@@ -331,10 +328,8 @@ final class GalleryCaptionPanel {
     private func showTextMenu(_ request: LoomTextMenu) {
         guard let event = request.event.platformEvent else { return }
         if let photo {
-            if photo.menuSelection == nil {
-                photo.menuSelection = request.attributedText?.string
-            }
-            let selection = photo.menuSelection
+            let selection = photo.menuSelection ?? request.attributedText?.string
+            photo.menuSelection = selection
             showCopyMenu(localizedString("Text.Copy"), event: event) {
                 if let selection {
                     LoomView.copyPlainText(selection)

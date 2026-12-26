@@ -234,6 +234,18 @@ final class GalleryWiringTests: XCTestCase {
         }
     }
 
+    func testALongCaptionGrowsUpwardsUnderTheWheel() throws {
+        try withScreens { screens, context in
+            _ = try open(Self.photo(1), context, String(repeating: "Line\n", count: 40), on: screens)
+            let panel = try XCTUnwrap(viewer?.pager.captionPanel), pages = try XCTUnwrap(viewer).pager.view, height = panel.view.frame.height, bottom = pages.measuredFromBottom(panel.view.frame).minY
+            for grown in [height + 50, 400, height] {
+                _ = panel.view.runtime.handle("wheel", [.double(panel.view.frame.height - grown), .double(panel.view.frame.height), .double(panel.documentHeight), .double(0), .bool(false)])
+                XCTAssertEqual(panel.view.frame.height, grown)
+                XCTAssertEqual(pages.measuredFromBottom(panel.view.frame).minY, bottom)
+            }
+        }
+    }
+
     func testASheetOverAVideoGetsThePressThatTheControlsBelowItWouldTake() throws {
         try withScreens { screens, context in
             let window = try open(Self.video, context, on: screens), player = try XCTUnwrap(viewer?.pager.selectedMagnifyView?.contentView as? SVideoView)

@@ -5,6 +5,8 @@ import LoomDesktop
 import PlatformServices
 import TelegramStart
 
+private let windows = HeadlessWindows()
+
 @_cdecl("telegram_android_main")
 public func telegramAndroidMain() {
     let environment = ProcessInfo.processInfo.environment
@@ -20,7 +22,8 @@ public func telegramAndroidMain() {
     let isSample = arguments.contains("--sample"), usesTestServers = arguments.contains("--test-servers")
     arguments.removeAll { ["--sample", "--test-servers"].contains($0) }
     do {
-        Platform.install(Platform.headless(input: WindowInput.start(), films: StartFilms.make()))
+        Platform.install(Platform.headless(windows: windows, input: WindowInput.start(), films: StartFilms.make()))
+        loom_host_presence { _, visible in windows.isOnScreen = visible }
         let program = try LoomHostProgram(TelegramStart.windowArguments(arguments, keptIn: folder), size: TelegramStart.size)
         let start = try TelegramStart(folder: isSample ? files.appendingPathComponent("sample") : folder, size: program.size, usesTestServers: usesTestServers, warn: report)
         if isSample {

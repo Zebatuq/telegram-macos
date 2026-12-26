@@ -3,6 +3,7 @@ import Foundation
 import Glibc
 import InputDataUI
 import IsolatedProcess
+import IsolatedServiceChecks
 import LinuxServices
 import LocalAnimations
 import LoomCompiler
@@ -13,41 +14,6 @@ import LottiePlayer
 import PlatformServices
 import TelegramStart
 import XCTest
-
-private final class RecordingBackend: IsolatedBackend {
-    private let directory: URL
-    private let lock = NSLock()
-    private var frames = 0
-    private var started = 0
-
-    init(_ directory: URL) { self.directory = directory }
-
-    var launches: Int { lock.withLock { started } }
-    var sent: Int { lock.withLock { frames } }
-
-    func launch(_ helper: IsolatedHelper, events: @escaping (IsolatedConnectionEvent) -> Void) throws -> IsolatedConnection {
-        let link = try ProcessIsolatedBackend(directory: directory).launch(helper, events: events)
-        lock.withLock { started += 1 }
-        return Connection(link) { [self] in lock.withLock { frames += 1 } }
-    }
-
-    private final class Connection: IsolatedConnection {
-        private let link: IsolatedConnection
-        private let record: () -> Void
-
-        init(_ link: IsolatedConnection, record: @escaping () -> Void) {
-            self.link = link
-            self.record = record
-        }
-
-        func send(_ frame: Data) {
-            record()
-            link.send(frame)
-        }
-
-        func terminate() { link.terminate() }
-    }
-}
 
 private final class DrawerFrames {
     private let data: Data
@@ -88,7 +54,7 @@ final class LottieHooksTests: XCTestCase {
 
     private var previousPlatform: PlatformServicing?
     private var previousRenderer: ((Data, PlatformColor?, Int32?) -> LottieRendererBridge?)?
-    private var backend = RecordingBackend(LottieHooksTests.programs)
+    private var backend = RecordingBackend(ProcessIsolatedBackend(directory: LottieHooksTests.programs))
     private var earlier: Set<pid_t> = []
     private var window: LoomViewWindow?
     private var view: LoomView?
@@ -113,7 +79,7 @@ final class LottieHooksTests: XCTestCase {
     }
 
     private func use(_ directory: URL) {
-        backend = RecordingBackend(directory)
+        backend = RecordingBackend(ProcessIsolatedBackend(directory: directory))
         Platform.install(Platform.headless(isolatedHelpers: backend))
         LottieRemoteHooks.install()
     }
@@ -246,17 +212,17 @@ final class LottieHooksTests: XCTestCase {
         var stickers: [LottieLoomLayer]? = (0 ..< 20).map { _ in sticker(data) }
         try host(try XCTUnwrap(stickers), side: 40)
         run(0.3)
-        let before = backend.sent
+        let before = backend.sends
         view?.removeFromSuperview()
         view = nil
         window = nil
         stickers = nil
-        run(6) { self.backend.sent >= before + 20 }
-        XCTAssertGreaterThanOrEqual(backend.sent, before + 20)
+        run(6) { self.backend.sends >= before + 20 }
+        XCTAssertGreaterThanOrEqual(backend.sends, before + 20)
         run(0.5)
-        let settled = backend.sent
+        let settled = backend.sends
         run(0.7)
-        XCTAssertEqual(backend.sent, settled)
+        XCTAssertEqual(backend.sends, settled)
         XCTAssertEqual(helpers().count, 1)
     }
 
@@ -264,17 +230,17 @@ final class LottieHooksTests: XCTestCase {
         let sticker = sticker(try tgs("login_airplane"))
         SimpleLayer.screenScale = 2
         try host([sticker], side: 200, scale: 2)
-        let started = backend.sent
+        let started = backend.sends
         run(0.4)
-        XCTAssertGreaterThan(backend.sent, started)
+        XCTAssertGreaterThan(backend.sends, started)
         view?.playsHostedLayers = false
         run(0.4)
-        let hidden = backend.sent
+        let hidden = backend.sends
         XCTAssertEqual(shown(by: [sticker], for: 1.5)[0].count, 0)
-        XCTAssertEqual(backend.sent, hidden)
+        XCTAssertEqual(backend.sends, hidden)
         view?.playsHostedLayers = true
         XCTAssertGreaterThan(shown(by: [sticker], for: 2)[0].count, 5)
-        XCTAssertGreaterThan(backend.sent, hidden)
+        XCTAssertGreaterThan(backend.sends, hidden)
     }
 
     func testAKilledDrawerLeavesTheWindowAliveAndTheNextStickerPlays() throws {

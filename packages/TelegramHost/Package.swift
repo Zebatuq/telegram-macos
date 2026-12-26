@@ -73,6 +73,7 @@ let helperTests: [Target.Dependency] = [
     .product(name: "FeatureNavigation", package: "FeatureNavigation"),
     .product(name: "GalleryUI", package: "GalleryUI"),
     .product(name: "IsolatedProcess", package: "PlatformIsolation"),
+    .product(name: "IsolatedServiceChecks", package: "PlatformIsolation"),
     .product(name: "LockdownMode", package: "LockdownMode"),
     .product(name: "LoomAssetHelperServer", package: "LoomCompilerXPC"),
     .product(name: "LoomCompilerServer", package: "LoomCompilerXPC"),

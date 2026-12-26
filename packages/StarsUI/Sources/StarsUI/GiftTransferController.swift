@@ -29,7 +29,8 @@ func presentGiftTransfer(
     defer { withExtendedLifetime(presentation) {} }
     let avatars = LoomPeerAvatars.make(account: context.account, fallback: nil)
     let destination = (StarsHooks.shared.restrictGiftResaleToStars ? nil : canExportDate).flatMap { _ in
-        AppActions.perform(.starsGiftTransferBlockchainOption, context, (window, gift, reference, giftsContext, analyticsContext)) ?? nil
+        (AppActions.perform(.starsGiftTransferBlockchainOption, context, (window, gift, reference, giftsContext, analyticsContext)) ?? nil)
+            ?? blockchainDestination(context: context, window: window, gift: gift, reference: reference, analyticsContext: analyticsContext)
     }
     guard let controller = LoomScreens.modal("stars.gift.transfer", context: context, state: [
         "destinationTitle": destination.map { .string($0.title) } ?? .null, "destinationIcon": destination.map { .string($0.icon) } ?? .null,
@@ -88,4 +89,43 @@ func presentGiftTransfer(
         screen.pushPage(page, event: "")
     }
     presentPaymentChild(controller, analyticsContext: analyticsContext, for: window)
+}
+
+private func blockchainDestination(context: any AccountContextProtocol, window: PlatformWindow, gift: StarGift.UniqueGift, reference: StarGiftReference, analyticsContext: AnalyticsContext) -> (title: String, icon: String, action: () -> Void) {
+    (title: L.gift.transferSendViaBlockchain, icon: "ton", action: {
+        let presentation = analyticsContext.beginPresentation()
+        let data = ModalAlertData(title: nil, info: L.gift.withdrawText(gift.title + " #\(gift.number)"), description: nil, ok: L.gift.withdrawProceed, options: [], header: TransferUniqueGiftHeader.header(gift: gift, toPeer: .init(context.myPeer!), context: context), footer: makeStarGiftAttributesFooter(gift: gift), width: 340, showCloseButton: true)
+        showModalAlert(for: window, data: data, completion: { _ in
+            let withdrawal = { context.engine.payments.requestStarGiftWithdrawalUrl(reference: reference, password: $0) |> deliverOnMainQueue }
+            let open: (String) -> Void = { LinkHooks.shared.openExternalLink($0, false) }
+            _ = analyticsContext.preservingPresentation(withdrawal(nil)).start(next: open, error: { error in
+                switch error {
+                case .limitExceeded: showGiftTransferError(window: window, info: L.login.floodWait, analyticsContext: analyticsContext)
+                case let .serverProvided(text): showGiftTransferError(window: window, info: text, analyticsContext: analyticsContext)
+                default:
+                    requestGiftPassword(context: context, window: context.window, title: L.gift.withdrawTitle, analyticsContext: analyticsContext) { password in
+                        withdrawal(password) |> afterNext(open) |> ignoreValues |> mapError { error in
+                            switch error {
+                            case .invalidPassword: return "wrong"
+                            case .limitExceeded: return L.login.floodWait
+                            case .generic: return ""
+                            default: return L.monetization.withdrawErrorText
+                            }
+                        }
+                    }
+                }
+            })
+        }, onDeinit: { presentation.end() })
+    })
+}
+
+public func requestGiftPassword(context: any AccountContextProtocol, window: PlatformWindow, title: String, analyticsContext: AnalyticsContext, checker: @escaping (String) -> Signal<Never, String>) {
+    guard let modal = LoomScreens.modal("input.password", context: context, state: ["promptTitle": .record(["text": .string(title)]), "description": .string(L.monetization.withdrawEnterPasswordText)],
+                                        native: ["check": { analyticsContext.preservingPresentation(checker($0)) } as (String) -> Signal<Never, String>]) else { return }
+    presentPaymentChild(modal, analyticsContext: analyticsContext, for: window)
+}
+
+private func showGiftTransferError(window: PlatformWindow, info: String, analyticsContext: AnalyticsContext) {
+    let presentation = analyticsContext.beginPresentation()
+    LoomAppUI.info(info, for: window) { _ in presentation.end() }
 }

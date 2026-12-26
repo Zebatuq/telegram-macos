@@ -6,7 +6,7 @@ import LoomCore
 import LoomUI
 import Postbox
 import SettingsUI
-import StarsUI
+@testable import StarsUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -56,5 +56,22 @@ final class SettingsWiringTests: WiringTestCase {
         XCTAssertTrue(AppActions.isRegistered(.featureShowPremiumLimit) && AppActions.isRegistered(.featureShowFileLimit) && AppActions.isRegistered(.featureShowMultigift))
         XCTAssertTrue(AppActions.isRegistered(.starsOpenMarketplaceWallet) && AppActions.isRegistered(.starsSendOnchainGiftOffer) && AppActions.isRegistered(.starsGiftMoveToGiftsAction))
         XCTAssertTrue(GiftOrder.self is any LoomGiftOrder.Type && PaymentSheet.self is any LoomPaymentHost.Type && StarReceipt.self is any LoomStarReceipt.Type)
+    }
+
+    func testAGiftWithAnExportDateGoesToTheBlockchainWithoutAWallet() throws {
+        let context = try account(), gifts = ProfileGiftsContext(account: context.account, peerId: context.peerId)
+        let person = TelegramUser(id: context.peerId, accessHash: nil, firstName: "Ada", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        _ = context.account.postbox.transaction { updatePeersCustom(transaction: $0, peers: [person]) { $1 } }.start()
+        waitUntil("the own profile is there") { context.myPeer != nil }
+        AppHooks.install { nil }
+        watch("stars.gift.transfer", "alerts.modal", asModal: true)
+        OpenedScreen.answer = .null
+        let gift = StarGift.UniqueGift(id: 1, giftId: 1, title: "Desk Calendar", number: 42, slug: "DeskCalendar-42", owner: nil, attributes: [], availability: .init(issued: 100, total: 1000), giftAddress: nil, resellAmounts: nil, resellForTonOnly: false, releasedBy: nil, valueAmount: nil, valueCurrency: nil, valueUsdAmount: nil, flags: [], themePeerId: nil, peerColor: nil, hostPeerId: nil, minOfferStars: nil, craftChancePermille: nil)
+        for (date, row) in [(nil, .null), (1, "Send via Blockchain")] as [(Int32?, Value)] {
+            presentGiftTransfer(context: context, window: window, analyticsPeerId: context.peerId, inherited: nil, gift: gift, reference: .slug(slug: gift.slug), giftsContext: gifts, canExportDate: date, transferStars: nil, transfer: { _, _ in nil }, transferred: {})
+            XCTAssertEqual(OpenedScreen.opened.last?.state["destinationTitle"], row)
+        }
+        (LoomModals.controllers(in: window).last as? LoomScreenModal)?.screen.onPublish?("blockchain")
+        XCTAssertEqual(OpenedScreen.opened.map(\.id), ["stars.gift.transfer", "stars.gift.transfer", "alerts.modal"])
     }
 }

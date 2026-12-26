@@ -1,5 +1,6 @@
 import Foundation
 @testable import PlatformServices
+import PlatformStandIns
 import XCTest
 
 final class SystemProxyFollowerTests: XCTestCase {
@@ -545,11 +546,6 @@ final class SystemProxyFollowerTests: XCTestCase {
     }
 
     func testPlatformInstallSystemProxyAndOverlay() {
-        final class Overlay: ForwardingPlatform {
-            let base: PlatformServicing
-            init(_ base: PlatformServicing = Platform.headless()) { self.base = base }
-        }
-
         final class Overriding: ForwardingPlatform {
             let base: PlatformServicing
             let own: PlatformSystemProxy
@@ -574,7 +570,7 @@ final class SystemProxyFollowerTests: XCTestCase {
         XCTAssertTrue(Platform.installSystemProxy(installed))
         XCTAssertTrue((Platform.current.systemProxy as AnyObject) === installed)
 
-        Platform.install(Overlay(Platform.current))
+        Platform.install(OverlayPlatform(Platform.current))
         XCTAssertTrue((Platform.current.systemProxy as AnyObject) === installed)
 
         let own = Service()

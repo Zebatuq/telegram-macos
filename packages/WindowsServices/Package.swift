@@ -22,6 +22,7 @@ let package = Package(
             "WindowsServices",
             .product(name: "IsolatedProcess", package: "PlatformIsolation"),
             .product(name: "PlatformServices", package: "PlatformServices"),
+            .product(name: "PlatformStandIns", package: "PlatformServices"),
             .product(name: "PlatformWindows", package: "PlatformServices"),
         ]),
     ]

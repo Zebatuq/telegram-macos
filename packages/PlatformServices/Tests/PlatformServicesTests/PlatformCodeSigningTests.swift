@@ -1,5 +1,6 @@
 import Foundation
 import PlatformServices
+import PlatformStandIns
 import XCTest
 #if canImport(Glibc)
 import Glibc
@@ -32,7 +33,7 @@ final class PlatformCodeSigningTests: XCTestCase {
         XCTAssertTrue(Platform.installCodeSigning(installed))
         XCTAssertTrue(Platform.current.codeSigning === installed)
 
-        Platform.install(OverlayPlatform(base: Platform.current))
+        Platform.install(OverlayPlatform(Platform.current))
         XCTAssertTrue(Platform.current.codeSigning === installed)
 
         Platform.install(Platform.headless(codeSigning: own))
@@ -49,11 +50,6 @@ final class PlatformCodeSigningTests: XCTestCase {
         XCTAssertTrue(Platform.current.codeSigning is UnsignedCode)
         XCTAssertFalse(Platform.current.codeSigning === installed)
         XCTAssertFalse(Platform.current.codeSigning === own)
-    }
-
-    private class OverlayPlatform: ForwardingPlatform {
-        let base: PlatformServicing
-        init(base: PlatformServicing) { self.base = base }
     }
 
     private final class CustomCodeSigningOverlay: ForwardingPlatform {

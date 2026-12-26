@@ -29,6 +29,7 @@ let package = Package(
             .product(name: "IsolatedProcess", package: "PlatformIsolation"),
             .product(name: "PlatformLinux", package: "PlatformServices"),
             .product(name: "PlatformServices", package: "PlatformServices"),
+            .product(name: "PlatformStandIns", package: "PlatformServices"),
         ], exclude: ["Fixtures"]),
     ]
 )

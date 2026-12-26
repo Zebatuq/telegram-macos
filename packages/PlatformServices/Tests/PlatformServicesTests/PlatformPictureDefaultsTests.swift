@@ -1,9 +1,10 @@
 import Foundation
 import XCTest
 @testable import PlatformServices
+import PlatformStandIns
 
 final class PlatformPictureDefaultsTests: XCTestCase {
-    private let platform: PlatformServicing = BarePlatform()
+    private let platform: PlatformServicing = OverlayPlatform()
 
     private func picture(_ width: Int, _ height: Int, format: PlatformPixelFormat = .rgba8, padding: Int = 0, offset: Int = 0,
                          space: PlatformColorSpace = .sRGB, rgba: (Int) -> [UInt8] = { [UInt8($0 % 251), UInt8($0 % 83), 117, 255] }) throws -> PlatformPixelBuffer {
@@ -126,39 +127,6 @@ private final class OwnPicture: PlatformImageSource {
     let platformImage: PlatformImage
 
     init(_ platformImage: PlatformImage) { self.platformImage = platformImage }
-}
-
-protocol ForwardingPlatform: PlatformServicing {
-    var base: PlatformServicing { get }
-}
-
-extension ForwardingPlatform {
-    var workspace: PlatformWorkspace { base.workspace }
-    var accessibility: PlatformAccessibility { base.accessibility }
-    var pasteboard: PlatformPasteboard { base.pasteboard }
-    var screens: PlatformScreens { base.screens }
-    var cursor: PlatformCursor { base.cursor }
-    var haptics: PlatformHaptics { base.haptics }
-    var sounds: PlatformSounds { base.sounds }
-    var notifications: PlatformNotifications { base.notifications }
-    var mapSnapshots: PlatformMapSnapshots { base.mapSnapshots }
-    var filePanels: PlatformFilePanels { base.filePanels }
-    var sharing: PlatformSharing { base.sharing }
-    var mediaControls: PlatformMediaControls { base.mediaControls }
-    var capturePermissions: PlatformCapturePermissions { base.capturePermissions }
-    var location: PlatformLocation { base.location }
-    var userVerification: PlatformUserVerification { base.userVerification }
-    var application: PlatformApplication { base.application }
-    var input: PlatformInput { base.input }
-    var glass: PlatformGlassFactory { base.glass }
-    var fonts: PlatformFonts { base.fonts }
-    var formulaFonts: PlatformFormulaFonts { base.formulaFonts }
-    var compositor: PlatformCompositor { base.compositor }
-    func pasteboard(named name: String) -> PlatformPasteboard { base.pasteboard(named: name) }
-}
-
-private final class BarePlatform: ForwardingPlatform {
-    let base = Platform.headless()
 }
 
 private final class OwnEncoderPlatform: ForwardingPlatform {

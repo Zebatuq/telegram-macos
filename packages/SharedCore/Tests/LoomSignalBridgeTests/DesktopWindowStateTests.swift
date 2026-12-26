@@ -3,6 +3,7 @@ import Foundation
 import LoomSignalBridge
 import LoomUI
 import PlatformServices
+import PlatformStandIns
 import XCTest
 
 final class DesktopWindowStateTests: XCTestCase {
@@ -38,29 +39,9 @@ final class DesktopWindowStateTests: XCTestCase {
         func keepDisplayAwake(reason: String) -> PlatformObservation? { nil }
     }
 
-    private final class Services: PlatformServicing {
-        let base: PlatformServicing
-        let application: PlatformApplication
-        init(_ base: PlatformServicing, _ application: PlatformApplication) { (self.base, self.application) = (base, application) }
-        var workspace: PlatformWorkspace { base.workspace }
-        var accessibility: PlatformAccessibility { base.accessibility }
-        var pasteboard: PlatformPasteboard { base.pasteboard }
-        var screens: PlatformScreens { base.screens }
-        var cursor: PlatformCursor { base.cursor }
-        var haptics: PlatformHaptics { base.haptics }
-        var sounds: PlatformSounds { base.sounds }
-        var notifications: PlatformNotifications { base.notifications }
-        var filePanels: PlatformFilePanels { base.filePanels }
-        var sharing: PlatformSharing { base.sharing }
-        var mediaControls: PlatformMediaControls { base.mediaControls }
-        var capturePermissions: PlatformCapturePermissions { base.capturePermissions }
-        var location: PlatformLocation { base.location }
-        var userVerification: PlatformUserVerification { base.userVerification }
-        var input: PlatformInput { base.input }
-        var glass: PlatformGlassFactory { base.glass }
-        var formulaFonts: PlatformFormulaFonts { base.formulaFonts }
-        var compositor: PlatformCompositor { base.compositor }
-        func pasteboard(named name: String) -> PlatformPasteboard { base.pasteboard(named: name) }
+    private final class Services: ForwardingPlatform {
+        let base = Platform.headless(), application: PlatformApplication
+        init(_ application: PlatformApplication) { self.application = application }
     }
 
     private final class Presenter: LoomWindowPresenter {
@@ -82,7 +63,7 @@ final class DesktopWindowStateTests: XCTestCase {
 
     private func running(_ body: @escaping (PortableWindow, PlatformWindowWatch) -> Void) {
         let previous = Platform.current, presenter = Presenter()
-        Platform.install(Services(Platform.headless(), app))
+        Platform.install(Services(app))
         LoomPresentedWindow.presenter = presenter
         defer {
             LoomPresentedWindow.presenter = nil

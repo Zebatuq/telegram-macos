@@ -6,6 +6,7 @@ import IsolatedProcess
 import LinuxServices
 import PlatformLinux
 import PlatformServices
+import PlatformStandIns
 import XCTest
 #if os(Linux)
 
@@ -45,32 +46,7 @@ final class LinuxServicesTests: XCTestCase {
         func assert(relyingParty: String, challenge: Data, anchor: PlatformWindow?, completion: @escaping (PlatformPasskeyAssertion?) -> Void) { completion(nil) }
     }
 
-    private class Elsewhere: PlatformServicing {
-        let base: PlatformServicing
-        init(_ base: PlatformServicing = Platform.headless()) { self.base = base }
-        var workspace: PlatformWorkspace { base.workspace }
-        var accessibility: PlatformAccessibility { base.accessibility }
-        var pasteboard: PlatformPasteboard { base.pasteboard }
-        var screens: PlatformScreens { base.screens }
-        var cursor: PlatformCursor { base.cursor }
-        var haptics: PlatformHaptics { base.haptics }
-        var sounds: PlatformSounds { base.sounds }
-        var notifications: PlatformNotifications { base.notifications }
-        var filePanels: PlatformFilePanels { base.filePanels }
-        var sharing: PlatformSharing { base.sharing }
-        var mediaControls: PlatformMediaControls { base.mediaControls }
-        var capturePermissions: PlatformCapturePermissions { base.capturePermissions }
-        var location: PlatformLocation { base.location }
-        var userVerification: PlatformUserVerification { base.userVerification }
-        var application: PlatformApplication { base.application }
-        var input: PlatformInput { base.input }
-        var glass: PlatformGlassFactory { base.glass }
-        var formulaFonts: PlatformFormulaFonts { base.formulaFonts }
-        var compositor: PlatformCompositor { base.compositor }
-        func pasteboard(named name: String) -> PlatformPasteboard { base.pasteboard(named: name) }
-    }
-
-    private final class PassingOn: Elsewhere {
+    private final class PassingOn: OverlayPlatform {
         var audio: PlatformAudio { base.audio }
     }
 
@@ -201,7 +177,7 @@ final class LinuxServicesTests: XCTestCase {
     }
 
     func testInstallLeavesAPlatformThatWasSetBeforeAlone() {
-        let before = Elsewhere()
+        let before = OverlayPlatform()
         Platform.install(before)
         XCTAssertFalse(LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(geocoder: endpoint, followsTimeZone: false)))
         XCTAssertTrue(Platform.current === before)
@@ -232,7 +208,7 @@ final class LinuxServicesTests: XCTestCase {
         let native = LinuxNativeSound(served: { false }, open: { _, _, _, _ in 2 }, need: { _ in 0 }, put: { _, _, _ in 0 }, run: { _, _ in }, flush: { _ in }, gain: { _, _ in }, speed: { _, _ in },
                                       state: { _ in 0 }, played: { _ in 0 }, close: { _ in }, watch: { _, _ in 2 }, unwatch: { _ in }, devices: { _ in 0 })
         defer { Platform.installAudio(nil) }
-        for window in [{ Elsewhere($0) }, { PassingOn($0) }] as [(PlatformServicing) -> PlatformServicing] {
+        for window in [{ OverlayPlatform($0) }, { PassingOn($0) }] as [(PlatformServicing) -> PlatformServicing] {
             Platform.installAudio(nil)
             Platform.install(Platform.headless())
             LinuxServices.install(directory: Self.programs)
@@ -248,7 +224,7 @@ final class LinuxServicesTests: XCTestCase {
 
     func testTheSystemProxyStaysWhenAWindowPutsItsPlatformInFront() {
         defer { Platform.installSystemProxy(nil) }
-        for window in [{ Elsewhere($0) }, { PassingOn($0) }] as [(PlatformServicing) -> PlatformServicing] {
+        for window in [{ OverlayPlatform($0) }, { PassingOn($0) }] as [(PlatformServicing) -> PlatformServicing] {
             Platform.installSystemProxy(nil)
             Platform.install(Platform.headless())
             XCTAssertTrue(LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(followsTimeZone: false)))
@@ -296,7 +272,7 @@ final class LinuxServicesTests: XCTestCase {
         Platform.install(Platform.headless())
         XCTAssertTrue(LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(codeSigning: custom, followsTimeZone: false)))
         XCTAssertTrue(Platform.current.codeSigning === custom)
-        Platform.install(Elsewhere(Platform.current))
+        Platform.install(OverlayPlatform(Platform.current))
         XCTAssertTrue(Platform.current.codeSigning === custom)
         XCTAssertTrue(Platform.current.codeSigning.verify(Data([1]), of: Data([2]), algorithm: .ecdsaSHA256, certificate: Data([3])))
         XCTAssertFalse(LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(followsTimeZone: false)))
@@ -306,7 +282,7 @@ final class LinuxServicesTests: XCTestCase {
         XCTAssertTrue(LinuxServices.install(directory: Self.programs, options: LinuxServices.Options(followsTimeZone: false)))
         XCTAssertTrue(Platform.current.codeSigning is UnsignedCode)
         XCTAssertFalse(Platform.current.codeSigning === custom)
-        Platform.install(Elsewhere(Platform.current))
+        Platform.install(OverlayPlatform(Platform.current))
         XCTAssertTrue(Platform.current.codeSigning is UnsignedCode)
         XCTAssertFalse(Platform.current.codeSigning === custom)
     }

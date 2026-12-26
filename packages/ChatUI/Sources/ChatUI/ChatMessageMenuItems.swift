@@ -1125,11 +1125,8 @@ private func buildChatMenuTranslationFacts(
                 actions["copySelectedLink"] = { [weak textLayout] in
                     if let textLayout = textLayout, let range = NSRange(location: 0, length: textLayout.value.length).intersection(textLayout.selectedRange.range), range.length > 0,
                        let selectedText = textLayout.value.substring(range) {
-                        let pb = Platform.current.pasteboard
-                        pb.clearContents()
-                        pb.declareTypes([.string])
                         let url = textLayout.value.textUrl(at: range.location)
-                        pb.setString(url.flatMap { $0.isEmpty ? nil : $0 } ?? selectedText, forType: .string)
+                        Platform.current.pasteboard.copy(url.flatMap { $0.isEmpty ? nil : $0 } ?? selectedText)
                     }
                 }
             } else if !protected {
@@ -1141,12 +1138,9 @@ private func buildChatMenuTranslationFacts(
                         if selectManager.coversSeveralTexts { return selectManager.copy(for: data.chatInteraction) }
                         if let textLayout = textLayout, let range = NSRange(location: 0, length: textLayout.value.length).intersection(textLayout.selectedRange.range), range.length > 0,
                            let selectedText = textLayout.value.substring(range) {
-                            let pb = Platform.current.pasteboard
-                            pb.clearContents()
-                            pb.declareTypes([.string])
                             if !copyLayoutText(textLayout, range: range) {
                                 let link = (textLayout.value.link(at: range.location)?.value as? inAppLink)?.link
-                                pb.setString(link.flatMap { $0.isEmpty ? nil : $0 } ?? selectedText, forType: .string)
+                                Platform.current.pasteboard.copy(link.flatMap { $0.isEmpty ? nil : $0 } ?? selectedText)
                             }
                         }
                     }

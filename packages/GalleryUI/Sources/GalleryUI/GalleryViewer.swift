@@ -1035,9 +1035,7 @@ public class GalleryViewer {
                 Platform.current.pasteboard.write(fileURLs: url.map { [$0] } ?? [], images: image.map { [PlatformImage($0)] } ?? [])
             }))
         } else if let item = item as? MGalleryExternalVideoItem {
-            let pb = Platform.current.pasteboard
-            pb.clearContents()
-            pb.setString(item.content.url, forType: .string)
+            Platform.current.pasteboard.copy(item.content.url)
         }
     }
 

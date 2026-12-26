@@ -6,21 +6,19 @@ public final class PendingVideoRenderInfo {
     public let duration: Double
     public let dimensions: CGSize
     public let hasAudio: Bool
+    public let source: String?
     private let state: Atomic<(frame: Data?, make: (() -> Data?)?)>
 
-    public init(duration: Double, dimensions: CGSize, hasAudio: Bool, frame: @escaping () -> Data?) {
+    public init(duration: Double, dimensions: CGSize, hasAudio: Bool, source: String? = nil, frame: @escaping () -> Data?) {
         self.duration = duration
         self.dimensions = dimensions
         self.hasAudio = hasAudio
+        self.source = source
         self.state = Atomic(value: (frame: nil, make: frame))
     }
 
     public var frame: Data? {
-        let current = state.with { $0 }
-        guard let make = current.make else {
-            return current.frame
-        }
-        let frame = make()
+        let current = state.with { $0 }, frame = current.make?() ?? current.frame
         _ = state.swap((frame: frame, make: nil))
         return frame
     }

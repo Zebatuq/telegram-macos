@@ -21,11 +21,19 @@ public enum PlatformFiles {
     private static let leftoverNames = [
         "tg_image_[0-9]+\\.[A-Za-z0-9]+", "tg_image_\(uuid)\\.(jpeg|tiff)", "tg_avatar_[0-9]+\\.jpg",
         "tg_preview_-?[0-9]+_[0-9]+\\.[^.]*", "tg_preview_placeholder_.+\\.png", "loom-image-\(uuid)\\.png",
-        "telegram_event_\(uuid)\\.ics", "voice_trim(_source)?_\(uuid)\\.ogg",
+        "telegram_event_\(uuid)\\.ics", "voice_trim(_source)?_\(uuid)\\.ogg", "tg_temp_archive_[0-9]+_[0-9]+",
     ]
 
     static func isTemporaryName(_ name: String) -> Bool {
         name.range(of: "^(\(leftoverNames.joined(separator: "|")))$", options: .regularExpression) != nil
+    }
+
+    public static func removeTemporary(_ path: String) {
+        let url = URL(fileURLWithPath: path), name = url.lastPathComponent
+        guard isTemporaryName(name), url.deletingLastPathComponent().path == URL(fileURLWithPath: NSTemporaryDirectory()).path else { return }
+        guard name.hasPrefix("tg_temp_archive_"), kind(url) == .directory else { return _ = remove(url) }
+        entries(url)?.forEach { remove(url.appendingPathComponent($0)) }
+        try? FileManager.default.removeItem(at: url)
     }
 
     public static func exists(_ url: URL) -> Bool {

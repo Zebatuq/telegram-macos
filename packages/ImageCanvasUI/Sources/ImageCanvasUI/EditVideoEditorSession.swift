@@ -298,7 +298,7 @@ final class EditVideoEditorSession: LoomScreenLibrary {
         }
         let spec = self.spec(includeQuality: true)
         let url = URL(fileURLWithPath: NSTemporaryDirectory() + "edited_video_\(Int64.random(in: 0 ... Int64.max)).mp4")
-        let info = PendingVideoRenderInfo(duration: data.trimEnd - data.trimStart, dimensions: EditVideoExport.outputDimensions(spec, display: displaySize), hasAudio: EditVideoExport.trimmedComposition(spec)?.hasAudio == true, frame: {
+        let info = PendingVideoRenderInfo(duration: data.trimEnd - data.trimStart, dimensions: EditVideoExport.outputDimensions(spec, display: displaySize), hasAudio: EditVideoExport.trimmedComposition(spec)?.hasAudio == true, source: spec.url.path, frame: {
             return EditVideoExport.frame(spec, maxSide: 800).flatMap { Platform.current.jpegData($0, quality: 0.6) }
         })
         let useStreamingWriter = context?.appConfiguration.data?["macos_killswitch_disable_chat_streaming_video_writer"] == nil

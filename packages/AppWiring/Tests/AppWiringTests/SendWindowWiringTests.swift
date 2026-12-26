@@ -33,6 +33,14 @@ final class SendWindowWiringTests: WiringTestCase {
         XCTAssertEqual(chat.presentation.effectiveInput.inputText, "caption")
     }
 
+    func testAClosedSendWindowTakesThePastedPictureAway() throws {
+        let context = try start(), chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context)
+        let pasted = URL(fileURLWithPath: NSTemporaryDirectory() + "tg_image_4000000002.png")
+        try Data([1]).write(to: pasted)
+        try XCTUnwrap(AttachmentComposer(LoomScreenArguments(account: context, native: ["interaction": chat, "urls": [pasted]]))).close()
+        waitUntil("the pasted picture is gone") { !FileManager.default.fileExists(atPath: pasted.path) }
+    }
+
     func testThePhotoEditorIsConnectedAndHasItsStickers() throws {
         let context = try start(), photo = URL(fileURLWithPath: "/photo.jpg"), edited = OpaqueEditedImageData(EditedImageData(originalUrl: photo))
         XCTAssertEqual(PreviewSenderImageEditorHooks.shared.originalUrl(edited), photo)

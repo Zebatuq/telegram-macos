@@ -73,36 +73,6 @@ private func chatMessageFileDatas(account: Account, fileReference: FileMediaRefe
     }
 }
 
-public func putToTemp(image: LoomPixelImage, compress: Bool = true, typeIdentifier: String? = nil) -> Signal<String, NoError> {
-    return Signal { (subscriber) in
-
-        
-        if compress {
-            if let data = compressImageToJPEG(image, quality: compress ? 0.83 : 1.0) {
-                let path = NSTemporaryDirectory() + "tg_image_\(UInt32.random(in: .min ... .max)).jpeg"
-                try? data.write(to: URL(fileURLWithPath: path))
-                subscriber.putNext(path)
-            }
-        } else {
-            
-            var utType = typeIdentifier ?? (image.utType as String?) ?? "public.jpeg"
-            if typeIdentifier != nil, image.hasFloatComponents {
-                utType = "public.tiff"
-            }
-            let ext = imageFilenameExtension(for: utType, fallback: utType.nsstring.pathExtension)
-            let path = NSTemporaryDirectory() + "tg_image_\(UInt32.random(in: .min ... .max)).\(ext)"
-            if let data = Platform.current.imageData(image, typeIdentifier: utType) {
-                try? data.write(to: URL(fileURLWithPath: path))
-                subscriber.putNext(path)
-            }
-        }
-        
-        subscriber.putCompletion()
-        
-        return EmptyDisposable
-    } |> runOn(resourcesQueue)
-}
-
 public func chatMessageImageFile(account: Account, fileReference: FileMediaReference, progressive: Bool = false, scale: CGFloat, synchronousLoad: Bool = false) -> Signal<ImageDataTransformation, NoError> {
     let signal = chatMessageFileDatas(account: account, fileReference: fileReference, progressive: progressive, justThumbail: true, synchronousLoad: synchronousLoad)
     

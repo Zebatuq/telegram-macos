@@ -13,7 +13,7 @@ final class MediaEncodeSession {
     init?(_ format: MediaEncodeFormat, service: IsolatedService) {
         self.service = service
         lease = service.lease { [weak self] in self?.lose() }
-        guard let packets = ask(.encode(stream: stream, format)) else { return nil }
+        guard let packets = MediaDecodeWait.value({ $0(self.answer(.encode(stream: self.stream, format))) }) else { return nil }
         header = packets.first?.data
     }
 
@@ -29,11 +29,14 @@ final class MediaEncodeSession {
     private func lose() { lock.withLock { isLost = true } }
 
     private func ask(_ command: MediaDecodeCommand) -> [MediaEncodePacket]? {
-        guard !lock.withLock({ isLost }), let data = try? service.submitAndWait(command.kind.id, payload: command.data, timeout: Self.timeLimit),
-              let packets = MediaDecodeFrames(IsolatedMessage(data))?.reply.packets else {
-            lose()
-            return nil
-        }
+        let packets = try? answer(command).get()
+        if packets == nil { lose() }
         return packets
+    }
+
+    private func answer(_ command: MediaDecodeCommand) -> Result<[MediaEncodePacket], MediaDecodeError> {
+        guard !lock.withLock({ isLost }), let data = try? service.submitAndWait(command.kind.id, payload: command.data, timeout: Self.timeLimit),
+              let reply = MediaDecodeFrames(IsolatedMessage(data))?.reply else { return .failure(.unavailable) }
+        return reply.packets.map { .success($0) } ?? .failure(reply.status == .busy ? .busy : .rejected)
     }
 }

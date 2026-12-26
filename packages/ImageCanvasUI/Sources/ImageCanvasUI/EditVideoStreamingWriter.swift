@@ -102,37 +102,24 @@ final class EditVideoStreamingWriter {
     func enableAudio() { lock.withLock { interleaving.hasAudio = true } }
 
     func startWriting() -> Bool {
-        self.lock.lock()
-        defer {
-            self.lock.unlock()
+        lock.withLock {
+            guard videoEncoder != nil, statusValue == .unknown else { return false }
+            statusValue = .writing
+            return true
         }
-        guard self.videoEncoder != nil, self.statusValue == .unknown else {
-            return false
-        }
-        self.statusValue = .writing
-        return true
     }
 
     func startSession(at seconds: Double) {
-        self.lock.lock()
-        self.interleaving.lastVideoTime = seconds
-        self.interleaving.lastAudioTime = seconds
-        self.lock.unlock()
+        lock.withLock { (interleaving.lastVideoTime, interleaving.lastAudioTime) = (seconds, seconds) }
     }
 
     func requestVideoDataWhenReady(on queue: DispatchQueue, using block: @escaping () -> Void) {
-        self.lock.lock()
-        self.blockQueue = queue
-        self.videoBlock = block
-        self.lock.unlock()
+        lock.withLock { (blockQueue, videoBlock) = (queue, block) }
         self.schedulePump()
     }
 
     func requestAudioDataWhenReady(on queue: DispatchQueue, using block: @escaping () -> Void) {
-        self.lock.lock()
-        self.blockQueue = queue
-        self.audioBlock = block
-        self.lock.unlock()
+        lock.withLock { (blockQueue, audioBlock) = (queue, block) }
         self.schedulePump()
     }
 
@@ -237,10 +224,7 @@ final class EditVideoStreamingWriter {
     }
 
     func markVideoAsFinished() {
-        self.lock.lock()
-        self.interleaving.videoFinished = true
-        self.videoBlock = nil
-        self.lock.unlock()
+        lock.withLock { (interleaving.videoFinished, videoBlock) = (true, nil) }
         self.schedulePump()
     }
 
@@ -269,10 +253,7 @@ final class EditVideoStreamingWriter {
     }
 
     func markAudioAsFinished() {
-        self.lock.lock()
-        self.interleaving.audioFinished = true
-        self.audioBlock = nil
-        self.lock.unlock()
+        lock.withLock { (interleaving.audioFinished, audioBlock) = (true, nil) }
         self.audioQueue.async {
             autoreleasepool { self.finishAudioEncoding() }
         }
@@ -363,12 +344,7 @@ final class EditVideoStreamingWriter {
         guard self.file == nil, self.videoTimeline.isResolved, let videoExtradata = self.videoExtradata else {
             return
         }
-        self.lock.lock()
-        let expectsAudio = self.interleaving.hasAudio
-        self.lock.unlock()
-        if expectsAudio && self.audioExtradata == nil && !force {
-            return
-        }
+        if self.audioExtradata == nil, !force, lock.withLock({ interleaving.hasAudio }) { return }
 
         let audio = self.audioExtradata.flatMap {
             VideoExportTrackFormat.aac(sampleRate: self.audioSampleRate, channels: self.audioChannels, bitRate: self.audioBitrate, configuration: $0)

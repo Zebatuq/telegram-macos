@@ -109,6 +109,20 @@ final class MediaEncodeTests: MediaDecodeHelperTestCase {
         XCTAssertNotNil(MediaEncodePictures(configuration(), service: helper))
     }
 
+    func testAnEncoderWaitsUntilOthersGiveTheirMemoryBack() throws {
+        let helper = helper, format = configuration(3840, 2160), answered = DispatchSemaphore(value: 0)
+        var others = (0 ..< 2).compactMap { _ in MediaEncodePictures(format, service: helper) }, encoder: MediaEncodePictures?
+        XCTAssertEqual(others.count, 2)
+        DispatchQueue.global().async {
+            encoder = MediaEncodePictures(format, service: helper)
+            answered.signal()
+        }
+        XCTAssertEqual(answered.wait(timeout: .now() + 0.5), .timedOut)
+        others.removeAll()
+        XCTAssertEqual(answered.wait(timeout: .now() + 20), .success)
+        XCTAssertNotNil(encoder)
+    }
+
     func testSeveralEncodersWorkSideBySideInOneHelper() throws {
         let helper = helper, encoders = (0 ..< 4).compactMap { _ in MediaEncodePictures(configuration(640, 360), service: helper) }
         XCTAssertEqual(encoders.count, 4)

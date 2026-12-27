@@ -9,10 +9,7 @@ private let anna = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudU
 extension ChatHistoryMediaModeTests {
     private func openUnread(_ lock: AppLockState) throws -> (chat: OpenChat, last: MessageId) {
         let chat = try makeChat()
-        chat.seed([anna], (1 ... 3).map { id in
-            StoreMessage(id: MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1_790_000_000 + id * 60, flags: [.Incoming],
-                         tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: anna.id, text: "message \(id)", attributes: [], media: [])
-        }, unread: 1)
+        chat.seed([anna], (1 ... 3).map { message($0, in: anna) }, unread: 1)
         chat.context.lockState = lock
         chat.open(anna)
         return (chat, MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 3))

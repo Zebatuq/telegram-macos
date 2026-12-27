@@ -50,6 +50,19 @@ test "One pin has a dismiss action" {
     expectEvent("dismissPinned", args: [""])
 }
 
+test "The words of the bar say whether the message is unpinned or only hidden" {
+    set(width: 380, panel: [
+        "totalCount": 1, "pinIndex": 0, "scale": 2, "previewWidth": 310, "canUnpin": true,
+        "dismiss": "chatHeaderCluster:dismiss:1", "dismissWidth": 24, "dismissHeight": 24, "items": []
+    ])
+    expect(pinnedDismissLabel(1, true) == "Unpin")
+    menu("open", x: 5, y: 20)
+    advance(25)
+    expectCall("ui.menu", args: [[["title": "Unpin", "id": "hide", "icon": "menu_unpin"]]], count: 1)
+    expect(pinnedMenuItems(false) == [["title": "Hide pinned message", "id": "hide", "icon": "menu_unpin"]])
+    expect(pinnedDismissLabel(1, false) == "Close" && pinnedDismissLabel(3, true) == pinnedDismissLabel(3, false))
+}
+
 test "Two pins show the previous-message label" {
     set(width: 380, panel: [
         "totalCount": 2, "scale": 2, "previewWidth": 310,

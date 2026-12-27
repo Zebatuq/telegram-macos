@@ -24,7 +24,8 @@ func panelContentY(kind, height) = panelContentHeight(kind) == nil ? 0 : floor((
 
 func actionPending(p, id) = p.pending != nil && p.pending != "" && p.pending == (id == "blockBot" ? "block" : id)
 func actionsButtonWidth(width, p) = floor(max(0, width - p.areaInset) / max(1, count(p.buttons)))
-func pinnedDismissLabel(count) = count <= 1 ? l10n("VoiceOver.Common.Close") : l10nPlural("Chat.Title.PinnedMessages", count)
+func pinnedDismissLabel(count, canUnpin) = count > 1 ? l10nPlural("Chat.Title.PinnedMessages", count)
+    : canUnpin == true ? l10n("VoiceOver.Common.Unpin") : l10n("VoiceOver.Common.Close")
 func pinnedBannerLabel(p) {
     let current = last(filter(p.items, it => it.leaving == nil))
     return current == nil ? "" : join(filter([current.headerLabel, current.messageLabel], label => label != ""), ". ")
@@ -249,7 +250,7 @@ func botSettingsMenuItems() = [
     ["title": l10n("Chat.BotManager.Context.Revoke"), "id": "revoke", "icon": "menu_clear_history", "destructive": true]
 ]
 
-func pinnedMenuItems() = [["title": l10n("Chat.Context.Pinned.Hide"), "id": "hide", "icon": "menu_unpin"]]
+func pinnedMenuItems(canUnpin) = [["title": canUnpin == true ? l10n("Message.Context.Unpin") : l10n("Chat.Context.Pinned.Hide"), "id": "hide", "icon": "menu_unpin"]]
 
 component HeaderBotManager(p, width, ns) {
     ZStack(alignment: .topLeading) {
@@ -524,7 +525,7 @@ component HeaderPinned(p, width, ns, flat = false, textSize = 0, inset = 24) {
                 .opacity(waiting ? 0 : 1).keyframes(opacity: waiting ? [1, 1, 0] : [], times: [0, 0.625, 1], duration: 0.4)
                 .pressOpacity(1)
                 .id(ns + "dismiss").onPress {}
-                .accessibility(pinnedDismissLabel(p.totalCount), role: "button")
+                .accessibility(pinnedDismissLabel(p.totalCount, p.canUnpin), role: "button")
                 .busy(waiting)
                 .onTap { emit("dismissPinned", ns) }
             if waiting {
@@ -556,11 +557,11 @@ component HeaderPinned(p, width, ns, flat = false, textSize = 0, inset = 24) {
         .accessibility(pinnedBannerLabel(p), role: showDismiss || buttonTitle != "" ? "groupWithChildren" : "button")
         .onTap { emit("openPinned", ns) }
         .onMenu {
-            let picked = await ui.menu(pinnedMenuItems())
+            let picked = await ui.menu(pinnedMenuItems(p.canUnpin))
             if picked == "hide" { emit("hidePinned", ns) }
         }
         .onLongPress {
-            let picked = await ui.menu(pinnedMenuItems())
+            let picked = await ui.menu(pinnedMenuItems(p.canUnpin))
             if picked == "hide" { emit("hidePinned", ns) }
         }
 }

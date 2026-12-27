@@ -1,8 +1,9 @@
 import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
-import InputDataUI
 import InputView
+import LoomCompiler
+import LoomCore
 import LoomUI
 import NetworkPrimitives
 import Postbox
@@ -11,12 +12,20 @@ import SwiftSignalKit
 import TelegramTheme
 import XCTest
 @testable import ChatUI
+@testable import InputDataUI
 
 private let anna = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(20)), accessHash: .personal(5), firstName: "Anna")
 private let boris = makeChatTestUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(21)), accessHash: .personal(5), firstName: "Boris")
 
 private let photo = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: 7), representations: [.init(dimensions: PixelDimensions(width: 90, height: 90), resource: LocalFileMediaResource(fileId: 7), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)],
                                        immediateThumbnailData: nil, reference: .cloud(imageId: 7, accessHash: 7, fileReference: Data([7])), partialReference: nil, flags: [])
+
+final class ChosenDate: LoomBoundLibrary {
+    init?(_ arguments: LoomScreenArguments) {
+        (arguments.native("selected") as ((Date, Int32?) -> Void)?)?(Date(timeIntervalSince1970: 1_900_000_000), nil)
+        return nil
+    }
+}
 
 private final class EditRequests {
     let held = Atomic<[NetworkEngineRequest]>(value: [])
@@ -98,10 +107,7 @@ extension ChatHistoryMediaModeTests {
             for id in 1 ... 60 { RefusedEdits.shared.take(MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: Int32(id)), account: chat.context.peerId) }
         }
         for peer in [anna, boris] {
-            chat.seed([peer], (1 ... 60).map { id in
-                StoreMessage(id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1_790_000_000 + id * 60, flags: [], tags: [],
-                             globalTags: [], localTags: [], forwardInfo: nil, authorId: chat.context.peerId, text: "message \(id)", attributes: [], media: [])
-            })
+            chat.seed([peer], (1 ... 60).map { message($0, in: peer, from: chat.me, flags: [], text: "message \($0)") })
         }
         chat.open(anna)
         return (chat, requests)
@@ -269,6 +275,27 @@ extension ChatHistoryMediaModeTests {
         chat.close()
         chat.open(anna)
         XCTAssertTrue(chat.reach(within: 3) { chat.edited == "typed for ten minutes" })
+    }
+
+    func testRescheduledMessageKeepsItsLookAndTellsAboutARefusal() throws {
+        applyMacEnglishStrings()
+        let (chat, requests) = try openEditing(), id = MessageId(peerId: anna.id, namespace: Namespaces.Message.ScheduledCloud, id: 1)
+        let rich = RichTextMessageAttribute(instantPage: InstantPage(blocks: [.paragraph(.plain("telegram.org"))], media: [:], isComplete: true, rtl: false, url: "", views: nil), fullInstantPage: nil)
+        LoomScreenIndex.added["app.date_picker"] = LoomScreenEntry(source: .binary(try LoomCompiler.compile("meta host = \"ChatUITests.ChosenDate\"\nRect()").encoded()), header: LoomScreenHeader(id: "app.date_picker"))
+        addTeardownBlock { LoomScreenIndex.added["app.date_picker"] = nil }
+        chat.add([message(1, in: anna, from: chat.me, namespace: id.namespace, flags: [], text: "telegram.org", attributes: [InvertMediaMessageAttribute(), rich])], .Random)
+        chat.close()
+        chat.open(anna, mode: .scheduled)
+        var items: [ContextMenuItem] = []
+        let menu = chatMenuItems(for: chat.write { $0.getMessage(id)! }, entry: nil, textLayout: nil, chatInteraction: chat.chat.chatInteraction).start(next: { items = $0 })
+        XCTAssertTrue(chat.reach { !items.isEmpty })
+        menu.dispose()
+        items.first { $0.title == "Re-schedule" }?.handler?()
+        XCTAssertTrue(chat.reach { requests.held.with { $0.count } == 1 })
+        let flags = try XCTUnwrap(requests.held.with { $0.first?.payload.dropFirst(4).prefix(4) }).reversed().reduce(0) { $0 << 8 | Int($1) }
+        XCTAssertEqual([1, 16, 23].filter { flags & 1 << $0 == 0 }, [], "no preview, text above, rich text")
+        requests.answer("SCHEDULE_DATE_INVALID")
+        XCTAssertTrue(chat.reach(within: 3) { requests.toasts == 1 })
     }
 
     func testRefusedEditWaitsUnderACoveringWindow() throws {

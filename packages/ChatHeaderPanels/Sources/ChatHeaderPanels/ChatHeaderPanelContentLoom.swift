@@ -69,6 +69,7 @@ final class ChatPinnedLoomView: ChatMediaPanel {
     private var replies: [ReplyLayerBinding] = []
     private var replyLook: (theme: AnyObject, language: AnyObject)?
     private var protected = false
+    private var canUnpin = false
     private var width: CGFloat = 0
     private var tasks: Bool { chatInteraction.mode.customChatContents != nil }
 
@@ -89,10 +90,11 @@ final class ChatPinnedLoomView: ChatMediaPanel {
     }
 
     override func prepare(_ state: ChatHeaderState, animated: Bool) {
-        guard case let .pinned(message, language, _)? = state.pinnedValue else { return }
+        guard case let .pinned(message, language, canUnpin)? = state.pinnedValue else { return }
         let old = current, sameLanguage = translation == language
         current = message
         translation = language
+        self.canUnpin = canUnpin
         guard let next = document?.request("pinnedChange", actions.merging([
             "previous": .record(motion), "tasks": .bool(tasks), "total": .int(message.totalCount), "index": .int(message.index),
             "latest": .bool(message.isLatest), "previousLatest": old.map { .bool($0.isLatest) } ?? .null,
@@ -152,7 +154,7 @@ final class ChatPinnedLoomView: ChatMediaPanel {
         return .record(content.merging(actions).merging([
             "totalCount": .int(current.totalCount), "pinIndex": .int(current.index), "scale": .double(System.backingScale),
             "dismiss": .string(images.named.name("dismiss", image: icon)), "dismissWidth": .double(icon.backingSize.width), "dismissHeight": .double(icon.backingSize.height),
-            "tasks": .bool(tasks), "protect": .bool(protected)
+            "tasks": .bool(tasks), "protect": .bool(protected), "canUnpin": .bool(canUnpin)
         ]))
     }
 

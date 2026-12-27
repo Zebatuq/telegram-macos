@@ -18,7 +18,10 @@ component PickerSearchBand(searching, offset, menuPanel, fill) {
 }
 
 func categorySelectionFill() = pickerFillInks["tab"]
-func categoryArtwork(item) = mergeRecord(item, ["icon": catalog.categoryIcon(item.title) == "" ? nil : catalog.categoryIcon(item.title)])
+func categoryArtwork(item) {
+    let icon = catalog.categoryIcon(item.title)
+    return mergeRecord(item, ["icon": icon == "" ? nil : icon])
+}
 
 component PickerCategorySearch(text, query, category, categories, searchFocused) {
     let showCategories = count(categories) > 0 && query == "" && (category != nil || !searchFocused)

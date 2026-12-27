@@ -2271,7 +2271,7 @@
     "StickerSearchStatus": {
       "family": "chat", "version": 1, "protected": false,
       "summary": "The loading and empty state over sticker search results.",
-      "parameters": ["searchLoading", "search", "category", "columns"],
+      "parameters": ["searchLoading", "search", "category", "columns", "side = 60"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "searchLoading: nil, search: nil, category: nil, columns: 5"
     },

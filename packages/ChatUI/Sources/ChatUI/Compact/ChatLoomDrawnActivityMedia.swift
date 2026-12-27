@@ -115,9 +115,6 @@ private final class ChatLoomDrawnActivityBlackHole: LoomHostedControl {
 
     init?(item: @escaping () -> HostedRowItem?, size: CGSize) {
         guard let document = Self.document else { return nil }
-        #if canImport(Metal) && !LOOM_PORTABLE
-        LoomShaders.register(bundle: .module)
-        #endif
         currentItem = item
         hole = LoomView(document: document, frame: CGRect(origin: .zero, size: size), trust: .app, rendersInitially: false)
         super.init(hole)

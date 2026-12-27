@@ -6,7 +6,7 @@ public typealias ChatHistoryViewport = ChatLoomHistoryModel
 
 extension ChatLoomHistoryModel {
     public var pageScrollOffset: CGFloat {
-        max(30, (frame.height - contentInsets.top - contentInsets.bottom) * 0.9)
+        max(30, (frame.height - contentInsets.top) * 0.9)
     }
 
     public func scrollPage(up: Bool) {

@@ -5,7 +5,7 @@ import LoomTelegram
 import InputDataUI
 
 struct ChatScreenFacts: LoomEncodableRecord {
-    var w, h, windowHeight, shadowX, shadowWidth: CGFloat
+    var w, h, windowHeight, behind, shadowX, shadowWidth: CGFloat
     var overflow, barHeight, inset, border: CGFloat
     var panels: Value
     var animated: Bool

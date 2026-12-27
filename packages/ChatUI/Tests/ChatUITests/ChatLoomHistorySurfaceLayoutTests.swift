@@ -157,7 +157,7 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(scroll.contentInsetTop == 48 && scroll.contentInsetBottom == 56 && view.structuralAnimation == initialStructural && host.hasPendingDrawnResizeRefresh)
 
         view.setFrameSize(NSSize(width: 580, height: 340))
-        XCTAssertTrue(model.frame == NSRect(x: 0, y: 19, width: 580, height: 340) && scroll.contentInsetBottom == 56)
+        XCTAssertTrue(model.frame == NSRect(x: 0, y: 19, width: 580, height: 284) && scroll.contentInsetBottom == 56)
         let passes = view.renderPasses
         host.surfaceLayout(frame: view.frame, insets: model.contentInsets)
         XCTAssertEqual(view.renderPasses, passes)

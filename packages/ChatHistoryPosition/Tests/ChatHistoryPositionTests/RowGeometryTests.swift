@@ -82,14 +82,12 @@ final class RowGeometryTests: XCTestCase {
         for i in 0..<80 {
             let index = (i * 37) % (rows.count + 7) - 3
             let row = RowSpec(key: RowKey(Int64(1000 + i)), heightPx: Px(i % 31), order: HistoryOrder(major: Int64(i)))
-            var added: [RowKey] = []
-            XCTAssertEqual(tree.insert([rows[0], row, row, rows[1]], at: index) { added.append($0.key) }, 1)
-            XCTAssertEqual(added, [row.key])
+            XCTAssertEqual(tree.insert([rows[0], row, row, rows[1]], at: index), 1)
             rows.insert(row, at: min(rows.count, max(0, index)))
         }
         try assertRows(rows, in: tree)
         XCTAssertEqual(retained.count, 53)
-        XCTAssertEqual(tree.insert([rows[0], rows[1]], at: 0) { _ in XCTFail() }, 0)
+        XCTAssertEqual(tree.insert([rows[0], rows[1]], at: 0), 0)
 
         var bulk = RowGeometry()
         let initial = makeRows(keysFrom: 0, count: 47, height: 60)
@@ -98,9 +96,7 @@ final class RowGeometryTests: XCTestCase {
         var reference = bulk
         for (start, length) in [(7, 17), (0, 29), (62, 128), (45, 300)] {
             let batch = (0..<Int64(length)).map { RowSpec(key: RowKey(500 + Int64(start) * 1000 + $0), heightPx: $0 % 73, order: HistoryOrder(major: $0)) }
-            var accepted: [RowKey] = []
-            XCTAssertEqual(bulk.insert([initial[0]] + batch + batch.reversed(), at: start) { accepted.append($0.key) }, length)
-            XCTAssertEqual(accepted, batch.map(\.key))
+            XCTAssertEqual(bulk.insert([initial[0]] + batch + batch.reversed(), at: start), length)
             for (index, row) in batch.enumerated() { reference.insert([row], at: start + index) }
             XCTAssertEqual(allHits(bulk), allHits(reference))
         }

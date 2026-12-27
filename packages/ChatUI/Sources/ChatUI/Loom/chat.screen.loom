@@ -619,9 +619,11 @@ func screenPlacement(g) {
     let shadowWidth = max(g.w, g.shadowWidth)
     let floating = floatingPlacement([...g, "inputHeight": g.barSearch != nil ? occupied : inputH])
     let mono = g.vertical ? topicColumnWidth(g) + panelInset(g) : 0
+    let behind = composerBar(g.stripMetrics) ? 0 : g.behind ?? 0
     return [
+        "behind": behind,
         "input": screenFrame(0, g.barSearch != nil && !g.themeSelector ? g.h - inputH : inputY, g.w, inputH),
-        "wallpaper": screenFrame(g.shadowX, g.h - g.windowHeight, shadowWidth, g.windowHeight),
+        "wallpaper": screenFrame(g.shadowX, g.h - g.windowHeight, shadowWidth, g.windowHeight + behind),
         "anchor": floating.anchor,
         "chrome": [
             "nav": floating.nav, "progress": floating.progress, "selecting": g.selecting,
@@ -637,7 +639,7 @@ func screenPlacement(g) {
         "selector": g.themeSelector ? screenFrame(0, g.h - selectorHeight(), g.w, selectorHeight()) : nil,
         "stick": panelsY + panelsH + (panelsH > 0 && panelInset(g) > 0 ? 10 : 0),
         "content": panelsY + (g.hasHistory ? panelsH : 0),
-        "scrollInset": occupied + composerScrollClearance(g.stripMetrics) + chipsReach(g.chipsHeight)
+        "scrollInset": occupied + composerScrollClearance(g.stripMetrics) + chipsReach(g.chipsHeight) + behind
     ]
 }
 
@@ -766,7 +768,7 @@ func placeScreen(facts, g, plan, next, d, c) {
     if d > 0 && shift != 0 {
         slide = ["y": shift, "d": d, "c": slideCurve(c), "n": slide.n + 1]
     }
-    s = ["w": facts.w, "h": facts.h]
+    s = ["w": facts.w, "h": facts.h, "behind": plan.behind]
     wall = plan.wallpaper
     topics = plan.monoforum ?? topics
     headerArea = headerFrame(plan)
@@ -828,6 +830,7 @@ func topicShown(id) = pinsScrolling || datePointed != nil || pinsFloating[id] ==
 func headerFacts() = [...headerPage, "w": s.w]
 func photoFacts() = [...photoPage, "w": s.w]
 func photoLine() = s.h - photoRise
+func drawnHeight() = max(0, s.h + (s.behind ?? 0))
 
 func photoColumn() = photoPage.size + photoPage.shift + max(0, first(senderRuns).row.inset ?? 0)
 func pinAreas() = (photoPage == nil || count(senderRuns) == 0 ? [] : [[photoPage.mirror ? s.w - photoColumn() : 0, 0, photoColumn(), s.h]])
@@ -992,7 +995,7 @@ component SenderPhotos() {
             ZStack(alignment: .topLeading) {
                 FloatingPhoto(photo: photo, page: page, x: photoX(photo, page, photoLine(), photoMoves), settling: photoSettles, loading: senderLoading)
             }.frame(width: s.w, height: page.size).transition(photosEntering ? "" : "none")
-                .rowPin(id: photo.id, from: photo.first, to: photo.last, line: photoRise, edge: .bottom, top: photoInset, bottom: photoGap(photo.row, page))
+                .rowPin(id: photo.id, from: photo.first, to: photo.last, line: drawnHeight() - photoLine(), edge: .bottom, top: photoInset, bottom: photoGap(photo.row, page))
         }
     }
 }
@@ -3558,7 +3561,7 @@ on slots(v) {
     slots = v
 }
 
-func memberFrame(kind) = kind == "fill" ? [0, 0, s.w, s.h]
+func memberFrame(kind, height) = kind == "fill" ? [0, 0, s.w, height ?? s.h]
     : kind == "plugin" && doc.plugin.shown ? [headerArea[0] + doc.plugin.x, headerArea[1] + doc.plugin.y, doc.plugin.w, doc.plugin.h]
     : kind == "selector" ? [0, s.h - selectorHeight(), s.w, selectorHeight()]
     : [0, 0, 0, 0]
@@ -3574,8 +3577,8 @@ func covered() = any(slots.overlay, m => m.kind == "fill" && !m.silent)
 
 func memberRole(m) = m.silent || (covered() && m.kind != "fill") ? "none" : ""
 
-component Member(m) {
-    let frame = memberFrame(m.kind)
+component Member(m, height = nil) {
+    let frame = memberFrame(m.kind, height)
     Media(m.id)
         .frame(width: max(0, frame[2]), height: max(0, frame[3]))
         .margin(leading: frame[0], top: frame[1])
@@ -3604,13 +3607,13 @@ ZStack(alignment: .topLeading) {
             .zIndex(1)
             .id("screen.header")
         for m in slice(slots.header, 0, 64) key m.id { Member(m: m).zIndex(1) }
-        for m in slice(slots.history, 0, 64) key m.id { Member(m: m) }
+        for m in slice(slots.history, 0, 64) key m.id { Member(m: m, height: drawnHeight()) }
         ZStack(alignment: .topLeading) { EmptyHistory() }
             .frame(width: max(0, s.w), height: max(0, s.h))
             .accessibility(role: covered() ? "none" : "")
             .id("screen.empty")
         ZStack(alignment: .topLeading) { HistoryPins() }
-            .frame(width: max(0, s.w), height: max(0, s.h))
+            .frame(width: max(0, s.w), height: drawnHeight())
             .clip()
             .accessibility(role: covered() ? "none" : "")
             .id("screen.pins")

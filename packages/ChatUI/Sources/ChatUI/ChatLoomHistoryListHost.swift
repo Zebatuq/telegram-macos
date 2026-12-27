@@ -103,7 +103,7 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
     }
 
     var surfaceDistance: CGFloat? {
-        surfaceContentTop.map { model.listHeight + model.contentInsets.bottom - model.frame.height + $0 }
+        surfaceContentTop.map { model.listHeight - model.frame.height + $0 }
     }
 
     var surfaceScrollLag: CGFloat {
@@ -364,8 +364,8 @@ extension ChatLoomHistoryListHost: ChatSelectTextSource {
     var selectionCoordinates: ChatSelectionCoordinates? {
         if let document = surfaceDocumentCoordinates { return document }
         let container = model.container
-        let height = max(model.documentSize.height, container.bounds.height)
-        let frame = NSMakeRect(0, container.bounds.height + model.clipBounds.minY - height, container.bounds.width, height)
+        let shown = model.clipBounds, height = max(model.documentSize.height, shown.height)
+        let frame = NSMakeRect(0, shown.maxY - height, shown.width, height)
         return ChatSelectionCoordinates(container: container, documentFrame: frame)
     }
 

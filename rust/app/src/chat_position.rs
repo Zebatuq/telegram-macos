@@ -1308,23 +1308,6 @@ fn geom_query(id: u64, input: &[u8], output: &mut [u8]) -> bool {
         }
         return write_words(output, &[location.map(point, old_h, new_h) as u64]);
     }
-    if op == 21 {
-        let Some(location) = reader.location() else {
-            return false;
-        };
-        let (Some(member_off), Some(point), Some(run_h), Some(new_h)) =
-            (reader.i64(), reader.i64(), reader.i64(), reader.i64())
-        else {
-            return false;
-        };
-        if !reader.is_empty() {
-            return false;
-        }
-        return write_words(
-            output,
-            &[location.map_into_regroup(member_off, point, run_h, new_h) as u64],
-        );
-    }
     let Some(kept) = find::<Mutex<RowGeometry>>(id) else {
         return false;
     };
@@ -1625,25 +1608,7 @@ fn geom_mutate(id: u64, input: &[u8], output: &mut [u8]) -> bool {
             }
             let at =
                 isize::try_from(raw_at).unwrap_or(if raw_at < 0 { isize::MIN } else { isize::MAX });
-            let (chunks, []) = output.as_chunks_mut::<8>() else {
-                return false;
-            };
-            if chunks.len() == 1 {
-                let inserted = geometry.insert(&rows, at);
-                chunks[0] = (inserted as u64).to_ne_bytes();
-                return true;
-            }
-            if chunks.len() != 1 + rows.len() {
-                return false;
-            }
-            let mut accepted = Vec::with_capacity(rows.len());
-            let inserted =
-                geometry.insert_with(&rows, at, |spec| accepted.push(spec.key.raw() as u64));
-            chunks[0] = (inserted as u64).to_ne_bytes();
-            for (place, key) in chunks[1..1 + accepted.len()].iter_mut().zip(accepted) {
-                *place = key.to_ne_bytes();
-            }
-            true
+            write_words(output, &[geometry.insert(&rows, at) as u64])
         }
         1 => {
             let Some(key) = reader.i64() else {

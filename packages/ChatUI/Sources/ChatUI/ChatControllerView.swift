@@ -52,7 +52,7 @@ extension ChatControllerView {
     private var screenFacts: [Value] {
         let width = frame.width, presentation = chatInteraction.presentation
         let facts = ChatScreenFacts(
-            w: width, h: frame.height, windowHeight: (window?.frame.size ?? frame.size).height,
+            w: width, h: frame.height, windowHeight: (window?.frame.size ?? frame.size).height, behind: chatInteraction.mode == .preview ? 0 : view.window?.coveredHeight ?? 0,
             shadowX: -frame.minX, shadowWidth: view.superview?.frame.width ?? width,
             overflow: navigationOverflow, barHeight: ChatHeaderBubblesView.totalHeight,
             inset: currentHeaderInset, border: .borderSize, panels: header.facts.panels, animated: header.facts.animated,

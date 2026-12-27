@@ -37,7 +37,7 @@ private final class FlowSurface: ChatHistoryTestSurface {
         if let hold {
             holds.append((hold.item.stableId, hold.rowTop))
             if let model, let index = model.index(of: hold.item) {
-                distance = min(max(0, model.rectOf(index: index).maxY + hold.rowTop - model.frame.height + model.contentInsets.bottom), maxDistance)
+                distance = min(max(0, model.rectOf(index: index).maxY + hold.rowTop - model.frame.height), maxDistance)
             }
         }
         super.surfacePresent(items, animated: animated, hold: hold, inserted: inserted, morphing: morphing)

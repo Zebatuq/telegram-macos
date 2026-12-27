@@ -74,8 +74,9 @@ extension ChatControllerView {
     }
 
     func updateHeaderInsets(_ screen: LoomRecord) {
-        let content = screen.number("content")
-        if history.contentInsets.top != content { history.contentInsets = .init(top: content) }
+        view.drawsBelow = screen.number("behind")
+        if view.drawsBelow > 0 || history.shownHeight != nil { history.shownHeight = frame.height }
+        history.contentInsets = .init(top: screen.number("content"))
     }
 
     func protectHistory() {

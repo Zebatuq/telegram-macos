@@ -124,7 +124,7 @@ final class ChatLoomHistoryRowNode: PlatformAccessibilityNode {
 
     var screenFrame: CGRect {
         guard let item, let model, let row = model.index(of: item), let window = model.container.hostWindow else { return .zero }
-        let rect = model.viewportRect(ofRow: row), height = model.container.bounds.height
+        let rect = model.viewportRect(ofRow: row), height = model.frame.height
         return window.convertToScreen(model.container.rect(CGRect(x: 0, y: height - rect.maxY, width: rect.width, height: rect.height), toHost: nil))
     }
 
@@ -159,7 +159,6 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     private static let viewportOwners = NSMapTable<AnyObject, ChatLoomHistoryModel>.weakToWeakObjects()
     private var mountedViewport: LoomView?
     private let initialViewportFrame: NSRect
-    public var onFrameSize: ((NSSize) -> Void)?
     public var onWindowChange: ((PlatformWindow?) -> Void)?
     private var liveResizing = false
     private var liveResizeWidth: CGFloat = 0
@@ -223,11 +222,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
                 }
             }
         }
-        view.onFrameSizeChange = { [weak self] previous, current in
-            guard let self else { return }
-            self.frameDidChange(from: previous)
-            self.onFrameSize?(current)
-        }
+        view.onFrameSizeChange = { [weak self] previous, _ in self?.frameDidChange(from: previous.width) }
         view.hostedAccessibilityList = LoomHostedAccessibilityList(
             isEnabled: { Platform.accessibilityTreeEnabled },
             rows: { [weak self] in self?.accessibilityRowElements() ?? [] },
@@ -302,7 +297,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     public var contentInsets: PlatformEdgeInsets = PlatformEdgeInsets() {
         didSet {
             guard oldValue != contentInsets else { return }
-            surface?.surfaceLayout(frame: container.frame, insets: contentInsets)
+            layoutSurface()
             if list.isEmpty {
                 presentClip()
             } else {
@@ -310,6 +305,8 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
             }
         }
     }
+
+    public var shownHeight: CGFloat? { didSet { if shownHeight != oldValue { frameDidChange(from: frame.width) } } }
 
     public private(set) var liveScrolling = false
     public var onEmpty: ((_ empty: Bool, _ animated: Bool) -> Void)?
@@ -331,7 +328,10 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     }
 
     public var view: LoomView { container }
-    public var frame: NSRect { viewportFrame }
+    public var frame: NSRect {
+        let view = viewportFrame
+        return NSMakeRect(view.minX, view.minY, view.width, shownHeight ?? max(0, view.height - contentInsets.bottom))
+    }
     public var documentCoordinates: ChatHistoryDocumentCoordinates? { surface?.surfaceDocumentCoordinates }
     private var observedViewport: CGRect?
     private lazy var viewportUpdates = ValuePipe<Void>()
@@ -414,20 +414,18 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
 
     public var listHeight: CGFloat { rows.total }
 
-    private var minimumY: CGFloat { -contentInsets.bottom }
-
     public var documentHeight: CGFloat {
-        max(rows.total, frame.height - contentInsets.top - contentInsets.bottom)
+        max(rows.total, frame.height - contentInsets.top)
     }
 
     private var maximumY: CGFloat {
-        max(minimumY, documentHeight + contentInsets.top - frame.height)
+        max(0, documentHeight + contentInsets.top - frame.height)
     }
 
     public var documentSize: NSSize { NSMakeSize(frame.width, documentHeight) }
 
     public func constrain(_ y: CGFloat) -> CGFloat {
-        min(max(y, minimumY), maximumY)
+        min(max(y, 0), maximumY)
     }
 
     public var clipBounds: NSRect { NSMakeRect(0, clipY, frame.width, frame.height) }
@@ -442,7 +440,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         if positionBridge.isPinned {
             return true
         }
-        let distance = surface?.surfaceDistance ?? max(0, (destinationY ?? clipY) - minimumY)
+        let distance = surface?.surfaceDistance ?? max(0, destinationY ?? clipY)
         return distance <= ChatHistoryChangeEvents.followTolerance
     }
 
@@ -528,7 +526,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
             return document.point(fromWindow: point)
         }
         let local = container.convert(point, from: nil)
-        return NSMakePoint(local.x, clipY + (container.bounds.height - local.y))
+        return NSMakePoint(local.x, clipY + (frame.height - local.y))
     }
 
     public func enumerateItems(reversed: Bool = false, with callback: (HostedRowItem) -> Bool) {
@@ -582,18 +580,15 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
 
     public func surfaceDidScroll() {
         guard applyingSurface == 0, let distance = surface?.surfaceDistance else { return }
-        let reported = ChatLoomHistoryModel.reportedY(distance: distance, minimum: minimumY, current: clipY)
+        let reported = ChatLoomHistoryModel.reportedY(distance: distance, current: clipY)
         guard reported != clipY else { return }
         clipY = reported
         positionBridge.didScroll(leavingGlide: destinationY.map { abs(reported - $0) > 1 } ?? false)
         clipDidChange(updateSurface: false)
     }
 
-    public static func reportedY(distance: CGFloat, minimum: CGFloat, current: CGFloat) -> CGFloat {
-        if distance <= bottomPinTolerance, current < minimum - bottomPinTolerance {
-            return current
-        }
-        return minimum + distance
+    public static func reportedY(distance: CGFloat, current: CGFloat) -> CGFloat {
+        distance <= bottomPinTolerance && current < -bottomPinTolerance ? current : distance
     }
 
     private func clipDidChange(updateSurface: Bool = true) {
@@ -634,7 +629,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         let bridge = positionBridge
         applyingSurface += 1
         if let surface {
-            surface.surfaceShow(distance: max(0, constrain(point.y) - minimumY), position: nil)
+            surface.surfaceShow(distance: constrain(point.y), position: nil)
             syncClipFromSurface()
         } else {
             clipY = constrain(point.y)
@@ -663,7 +658,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         if let start {
             clipY = start
         }
-        surface.surfaceAnimate(distance: max(0, constrain(y) - minimumY), position: nil, from: start.map { max(0, constrain($0) - minimumY) }, duration: 0.35,
+        surface.surfaceAnimate(distance: constrain(y), position: nil, from: start.map(constrain), duration: 0.35,
                                timing: start == nil ? .linear : .spring, completion: { [weak self] completed in
             guard let self, self.scrollAnimationId == animationId else { return }
             self.destinationY = nil
@@ -871,16 +866,20 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         presentEngine(cause: .theme, animated: false, defaultLocation: .reflow)
     }
 
-    func frameDidChange(from old: NSSize) {
+    func frameDidChange(from old: CGFloat) {
         let size = frame.size
-        let widthChanged = old.width != size.width && size.width > 0 && size.height > 0
-        if widthChanged { remeasure(visibleRows(), oldWidth: old.width) }
+        let widthChanged = old != size.width && size.width > 0 && size.height > 0
+        if widthChanged { remeasure(visibleRows(), oldWidth: old) }
         let snapshot = widthChanged ? nil : positionBridge.snapshot()
-        surface?.surfaceLayout(frame: container.frame, insets: contentInsets)
+        layoutSurface()
         if size.width > 0, size.height > 0, (!widthChanged || surface?.surfaceSyncsWidthLayout != true) {
             presentEngine(cause: widthChanged ? .width : .insets, animated: false, defaultLocation: .reflow, snapshot: snapshot)
         }
-        if old.width != size.width, size.width > 0, !isLiveResizing { scheduleStaleRowsLayout() }
+        if old != size.width, size.width > 0, !isLiveResizing { scheduleStaleRowsLayout() }
+    }
+
+    private func layoutSurface() {
+        surface?.surfaceLayout(frame: container.frame, insets: PlatformEdgeInsets(top: contentInsets.top, bottom: max(0, container.frame.height - frame.height)))
     }
 
     private func remeasure(_ range: NSRange, oldWidth: CGFloat) {
@@ -1215,9 +1214,9 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
 
     private func syncClipFromSurface() {
         if let distance = surface?.surfaceDistance {
-            clipY = minimumY + distance
+            clipY = distance
         } else if positionBridge.hasRows {
-            clipY = minimumY + positionBridge.distance(forEngineOffset: positionBridge.engine.offsetPx)
+            clipY = positionBridge.distance(forEngineOffset: positionBridge.engine.offsetPx)
         }
     }
 
@@ -1252,13 +1251,13 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     func moveEngineOffset(to target: Px, duration: Double?, timing: PlatformCurve, completion: ((Bool) -> Void)? = nil) {
         guard let distance = positionBridge.loomDistance(for: target) else { completion?(false); return }
         guard let surface else {
-            clipY = minimumY + distance
+            clipY = distance
             clipDidChange()
             completion?(false)
             return
         }
         let position = positionBridge.jumpPosition(for: target)
-        if completion != nil { destinationY = minimumY + (position == nil ? distance : positionBridge.distance(forEngineOffset: target)) }
+        if completion != nil { destinationY = position == nil ? distance : positionBridge.distance(forEngineOffset: target) }
         applyingSurface += 1
         if let duration {
             surface.surfaceAnimate(distance: distance, position: position, from: nil, duration: duration, timing: timing, completion: completion ?? { _ in })

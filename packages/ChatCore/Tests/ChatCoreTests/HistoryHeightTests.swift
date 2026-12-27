@@ -8,8 +8,9 @@ import XCTest
 
 final class HistoryHeightTests: XCTestCase {
     private final class Row: HostedRowItem {
-        override var stableId: AnyHashable { 1 }
-        override var height: CGFloat { 2000 }
+        var id = 1, tall: CGFloat = 2000
+        override var stableId: AnyHashable { id }
+        override var height: CGFloat { tall }
     }
 
     private final class Surface: ChatLoomHistorySurface {
@@ -43,6 +44,27 @@ final class HistoryHeightTests: XCTestCase {
             model.container.frame.size.height = height
             XCTAssertEqual(surface.height, height)
             XCTAssertEqual(model.positionBridge.engine.offsetPx, model.positionBridge.engine.lines.scale.px(Double(2000 - height)))
+        }
+    }
+
+    func testAChatBehindTheKeyboardShowsWhatAShorterOneShows() {
+        let unread = TableScrollState.top(id: 40, innerId: nil, animated: false, focus: .init(focus: false), inset: 0)
+        for (older, state) in [(20, TableScrollState.down(false)), (1, unread), (20, unread)] {
+            let chats = (0 ..< 2).map { _ in ChatLoomHistoryModel(frame: CGRect(x: 0, y: 0, width: 400, height: 776)) }
+            for chat in chats {
+                let rows = (0 ... 40 + older).map { id in (id, { $0.id = id; $0.tall = id > 40 ? 34 : 100; return $0 }(Row(CGSize(width: 400, height: 800)))) }
+                chat.contentInsets.top = 62
+                chat.merge(with: ChatHistoryTransition(deleted: [], inserted: rows, updated: [], state: state))
+            }
+            for height: CGFloat in [776, 500, 776] {
+                chats[0].container.frame.size.height = height
+                chats[1].shownHeight = height
+                for drawn: CGFloat in [1076, 800] {
+                    chats[1].container.frame.size.height = drawn
+                    XCTAssertEqual(chats[1].clipBounds, chats[0].clipBounds)
+                    XCTAssertEqual(chats[1].visibleRows(), chats[0].visibleRows())
+                }
+            }
         }
     }
 }

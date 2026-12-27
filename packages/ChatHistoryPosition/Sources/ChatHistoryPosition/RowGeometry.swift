@@ -128,31 +128,6 @@ struct RowGeometry {
         return Int(out[0])
     }
 
-    mutating func insert<C: Collection>(_ rows: C, at index: Int, onInsert: (RowSpec) -> Void) -> Int where C.Element == RowSpec {
-        guard !rows.isEmpty else { return 0 }
-        makeUnique()
-        let list = Array(rows)
-        var input: [UInt64] = []
-        input.reserveCapacity(3 + list.count * 4)
-        input.append(0)
-        input.append(UInt64(bitPattern: Int64(index)))
-        input.append(UInt64(list.count))
-        for row in list { PositionCodec.appendRowSpec(row, to: &input) }
-        var out = [UInt64](repeating: 0, count: 1 + list.count)
-        guard telegram_chat_position_geom_mutate(storage.id, input, input.count * 8, &out, out.count * 8) == TELEGRAM_RUST_DONE else { return 0 }
-        let inserted = Int(out[0])
-        var cursor = 0
-        for i in 0..<inserted {
-            let key = RowKey(Int64(bitPattern: out[1 + i]))
-            while cursor < list.count, list[cursor].key != key { cursor += 1 }
-            if cursor < list.count {
-                onInsert(list[cursor])
-                cursor += 1
-            }
-        }
-        return inserted
-    }
-
     @discardableResult
     mutating func remove(_ key: RowKey) -> RowHit? {
         makeUnique()

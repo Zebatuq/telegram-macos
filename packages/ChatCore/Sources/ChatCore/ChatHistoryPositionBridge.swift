@@ -126,13 +126,12 @@ public final class ChatHistoryPositionBridge {
         let height = Double(model.frame.height)
         let top = Double(model.contentInsets.top)
         let composer = Double(bottomSpacer?.composerInset ?? 0)
-        let bottom = height - Double(model.contentInsets.bottom) - composer
-        return Lines(viewportPx: scale.px(height), topPx: scale.px(top), bottomPx: scale.px(max(top, bottom)), restGapPx: 0, topClearancePx: 0, scale: scale)
+        return Lines(viewportPx: scale.px(height), topPx: scale.px(top), bottomPx: scale.px(max(top, height - composer)), restGapPx: 0, topClearancePx: 0, scale: scale)
     }
 
     private func centered(_ key: RowKey) -> JumpPlacement {
         guard bottomSpacer == nil, let row = item(key) as? ChatHistoryMessageRow else { return .center }
-        let covered = model.contentInsets.top + model.contentInsets.bottom + row.chatInteraction.bottomInset.with { $0 }
+        let covered = model.contentInsets.top + row.chatInteraction.bottomInset.with { $0 }
         return .top(gapPx: scale.px(Double(max(0, model.frame.height - covered - ChatLoomHistoryModel.rowHeight(row)) / 2)))
     }
 
@@ -854,7 +853,7 @@ public final class ChatHistoryPositionBridge {
     }
 
     public func distance(forEngineOffset offset: Px) -> CGFloat {
-        let distance = model.listHeight + model.contentInsets.bottom - model.frame.height - CGFloat(engine.lines.scale.points(offset))
+        let distance = model.listHeight - model.frame.height - CGFloat(engine.lines.scale.points(offset))
         return max(0, distance)
     }
 

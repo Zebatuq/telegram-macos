@@ -18,6 +18,16 @@ test "a new wallpaper keeps the frame of the last layout" {
     expect(element("screen.wallpaper").frame.height == 760)
 }
 
+test "the wallpaper and the messages go on behind the keyboard and the field stays above it" {
+    handle("open", args: [400, 700, ["colors": ["#FFFFFFFF"], "pattern": ""]])
+    handle("slots", args: [["history": [["id": "messages", "kind": "fill"]], "input": [], "header": [], "overlay": [["id": "search", "kind": "fill"]]]])
+    handle("place", args: [["w": 400, "h": 400, "windowHeight": 400, "behind": 300, "shadowX": 0, "shadowWidth": 400, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": true], [:], nil])
+    expect(state("wall") == [0, 0, 400, 700])
+    expect(element("messages").frame.height == 700 && element("search").frame.height == 400)
+    expect(screenPlacement([...state("laidOut"), "behind": 0]) == [...screenPlacement(state("laidOut")), "behind": 0, "wallpaper": [0, 0, 400, 400], "scrollInset": screenPlacement(state("laidOut")).scrollInset - 300])
+    expect(screenPlacement([...state("laidOut"), "stripMetrics": ["composer": "bar"]]).behind == 0)
+}
+
 test "the document places the photos, topics, theme selector and covers, and leaves the rest to their hosts" {
     handle("open", args: [600, 700, ["colors": ["#FFFFFFFF"], "pattern": ""]])
     handle("slots", args: [["history": [["id": "photos", "kind": "fill"], ["id": "date"]], "input": [["id": "field"]], "header": [], "overlay": [["id": "themes", "kind": "selector"]]]])

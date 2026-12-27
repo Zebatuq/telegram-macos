@@ -64,9 +64,6 @@ public final class GifPreviewPlaybackLayer: LoomLayerProvider {
     private var thumbnailImage: LoomPixelImage?
     private var didRender = false
     private var isPlayable = false
-    #if DEBUG
-    public private(set) var labEnqueuedFrames = 0
-    #endif
 
     public init(account: Account, reference: FileMediaReference, playbackVisibleAncestorID: String? = nil) {
         (self.account, self.reference, self.playbackVisibleAncestorID) = (account, reference, playbackVisibleAncestorID)
@@ -139,9 +136,6 @@ public final class GifPreviewPlaybackLayer: LoomLayerProvider {
             movie = (manager, display)
             manager.onRender = { [weak self, weak manager] in
                 guard let self, self.movie?.manager === manager else { return }
-                #if DEBUG
-                self.labEnqueuedFrames += 1
-                #endif
                 if let image = self.thumbnail.image { self.thumbnailImage = image; self.thumbnail.clear(); self.didRender = true }
             }
             manager.onFailure = { [weak self, weak manager] in guard let self, self.movie?.manager === manager else { return }; self.restoreThumbnail() }

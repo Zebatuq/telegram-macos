@@ -2,6 +2,7 @@ import AppWiring
 import ColorPalette
 import Colors
 import FoundationUtils
+@testable import GalleryUI
 @testable import InputDataUI
 import InputTextView
 import LoomCompiler
@@ -9,6 +10,7 @@ import LoomCore
 import LoomSignalBridge
 import LoomUI
 import PlatformServices
+import Strings
 import SwiftSignalKit
 import TelegramTheme
 import TelegramUtils
@@ -72,26 +74,6 @@ final class StartLibrariesTests: XCTestCase {
         XCTAssertEqual(moment["time"], .string(DateSelectorUtil.shortFormatTime(date)))
     }
 
-    func testAWindowWritesOnTheAccentAsAPageDoes() throws {
-        StartTheme.install()
-        defer { setDefaultTheme() }
-        let yellow = PaletteAccentColor(PlatformColor(rgb: 0xffcc00))
-        for palette in [dayClassicPalette, dayClassicPalette.withAccentColor(yellow), monochromePalette, monochromeDarkPalette] {
-            telegramUpdateTheme(theme.withUpdatedColors(palette), animated: false)
-            let page = LoomTheme.telegram(theme.colors, nextIcon: nil)
-            let environment = LoomUIEnvironment { [libraries] in
-                var context = LoomUIContext(theme: page, localize: { $0 })
-                context.libraries = libraries
-                return context
-            }
-            let form = try XCTUnwrap(LoomScreens.controller("sessions.renamedevice", environment: environment, account: self) as? LoomScreenModal)
-            let window = ModalChromeState.context(controller: form, interactions: nil).theme
-            for name in ["accent", "accentText"] {
-                XCTAssertEqual(try PlatformColor(XCTUnwrap(window.colors[name])).rgb, try PlatformColor(XCTUnwrap(page.colors[name])).rgb, "\(palette.name) \(name)")
-            }
-        }
-    }
-
     func testDistancesAndLinksAreKnown() {
         XCTAssertFalse(text("app.formatDistance", 1500).isEmpty)
         XCTAssertEqual(libraries.callPure("app.urlDetect", ["https://telegram.org/faq"]), "https://telegram.org/faq")
@@ -117,17 +99,26 @@ final class StartLibrariesTests: XCTestCase {
         XCTAssertTrue(dark.libraries === libraries)
     }
 
-    func testTheFormForTheNameOfThisDeviceKnowsIt() throws {
+    func testANoticeStandsInTheWindowOfItsPageAndTheViewerKeepsItsKeys() throws {
         StartTheme.install()
-        let environment = LoomUIEnvironment { [libraries] in
-            var context = LoomUIContext(theme: .light, localize: { $0 })
-            context.libraries = libraries
-            return context
+        let main = PortableWindow(size: TelegramStart.size), viewer = PortableWindow(size: TelegramStart.size), popup = Hosts.current.popupWindow(CGRect(x: 0, y: 0, width: 90, height: 40)) as! PortableWindow
+        let hooks = (InputDataUIHooks.mainWindow, InputDataUIHooks.loomEnvironment), environment = LoomUIEnvironment { [libraries] in StartLibraries.context(libraries) }
+        InputDataUIHooks.install(mainWindow: { main }, loomEnvironment: { _ in environment })
+        defer { InputDataUIHooks.install(mainWindow: hooks.0, loomEnvironment: hooks.1) }
+        StartLibraries.connectInterface(libraries, window: main)
+        let document = try LoomCompiler.compile("import ui\non save() { ui.toast(\"Saved\") }\nRect()", libraries: libraries)
+        var pressed = 0
+        viewer.setGalleryKeyHandler({ _ in pressed += 1; return .invoked }, with: self, for: .LeftArrow)
+        viewer.makeKeyAndOrderFront(nil)
+        for (window, shown) in [(main, main), (popup, main), (viewer, viewer)] {
+            let page = LoomView(document: document, context: environment.context, frame: window.root.bounds, trust: .app)
+            window.root.addSubview(page)
+            XCTAssertTrue(page.handle("save"))
+            XCTAssertEqual([main, viewer, popup].map(LoomModals.has), [main, viewer, popup].map { $0 === shown })
+            viewer.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: viewer, keyPress: KeyboardKey.LeftArrow.rawValue, location: .zero))
+            LoomModals.closeAll(in: shown)
         }
-        let form = try XCTUnwrap(LoomScreens.controller("sessions.renamedevice", environment: environment, account: self) as? LoomScreenModal).screen
-        _ = form.view
-        XCTAssertFalse(Platform.current.application.deviceModelName.isEmpty)
-        XCTAssertEqual(form.loomView?.runtime.value(of: "systemName")?.asString, Platform.current.application.deviceModelName)
+        XCTAssertEqual(pressed, 3)
     }
 
     func testAQuickReactionCanBeChosen() {

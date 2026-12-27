@@ -34,7 +34,7 @@ final class StartLibraries {
     }()
 
     static func connectInterface(_ libraries: LoomLibraries, window: PortableWindow) {
-        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [unowned window] in AppCall.account($0)?.window ?? window }, account: AppCall.account, menu: { [unowned libraries] _ in (context(libraries), LoomMediaControl.menuFactory(StartContext.current)) }, opens: { [unowned window] id, _ in
+        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [unowned window] in AppCall.originWindow($0).flatMap { $0 is PopupWindow ? nil : $0 } ?? AppCall.account($0)?.window ?? window }, account: AppCall.account, menu: { [unowned libraries] _ in (context(libraries), LoomMediaControl.menuFactory(StartContext.current)) }, opens: { [unowned window] id, _ in
             guard LoomScreenRegistry.entry(id) == nil else { return false }
             unavailable(in: window)
             return true

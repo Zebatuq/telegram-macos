@@ -736,11 +736,7 @@ final class AccountMediaTests: XCTestCase {
     func testAPageKeepsItsValuesForTheNextStartAndASensitivePageHasNoStore() throws {
         let recent = Value.record(["kind": "query", "id": "query:plush", "name": "Plush"])
         let open = { (id: String) throws -> (context: StartContext, page: LoomScreenController) in
-            let environment = LoomUIEnvironment {
-                var context = LoomUIContext(theme: .light, localize: { $0 })
-                context.libraries = StartLibraries.registry { _, _ in nil }
-                return context
-            }
+            let environment = LoomUIEnvironment { StartLibraries.context(StartLibraries.registry { _, _ in nil }) }
             let context = StartContext(Self.account, shared: Self.shared, window: PortableWindow(size: CGSize(width: 800, height: 600)), environment: environment)
             let page = try XCTUnwrap(LoomScreens.modal(id, context: context)).screen
             _ = page.view
@@ -918,11 +914,7 @@ final class AccountMediaTests: XCTestCase {
             update(.record(["ready": true, "charts": .list([]), "forwards": .list([post, story].map { .record(["id": .string($0)]) })]))
             return {}
         }
-        let environment = LoomUIEnvironment {
-            var context = LoomUIContext(theme: .light, localize: { $0 })
-            context.libraries = libraries
-            return context
-        }
+        let environment = LoomUIEnvironment { StartLibraries.context(libraries) }
         let window = PortableWindow(size: CGSize(width: 800, height: 600)), pages = LoomNavigationHost(LoomScreenHost(frame: .zero), window)
         let context = StartContext(Self.account, shared: Self.shared, window: window, environment: environment)
         context.bindings = AccountContextBindings(rootNavigation: { pages })
@@ -1387,6 +1379,31 @@ final class AccountMediaTests: XCTestCase {
         page.pageSession = OpenedChat(chat)
         opening?.opened(page)
         XCTAssertTrue(RequestedSendWindow.chat === chat)
+    }
+
+    func testAWindowWritesOnTheAccentAsAPageDoes() throws {
+        StartTheme.install()
+        let context = started()
+        defer { setDefaultTheme() }
+        let yellow = PaletteAccentColor(PlatformColor(rgb: 0xffcc00))
+        for palette in [dayClassicPalette, dayClassicPalette.withAccentColor(yellow), monochromePalette, monochromeDarkPalette] {
+            telegramUpdateTheme(theme.withUpdatedColors(palette), animated: false)
+            let page = LoomTheme.telegram(theme.colors, nextIcon: nil)
+            let form = try XCTUnwrap(LoomScreens.controller("sessions.renamedevice", environment: context.loomUI, account: context) as? LoomScreenModal)
+            let window = ModalChromeState.context(controller: form, interactions: nil).theme
+            for name in ["accent", "accentText"] {
+                XCTAssertEqual(try PlatformColor(XCTUnwrap(window.colors[name])).rgb, try PlatformColor(XCTUnwrap(page.colors[name])).rgb, "\(palette.name) \(name)")
+            }
+        }
+    }
+
+    func testTheFormForTheNameOfThisDeviceKnowsIt() throws {
+        StartTheme.install()
+        let context = started()
+        let form = try XCTUnwrap(LoomScreens.controller("sessions.renamedevice", environment: context.loomUI, account: context) as? LoomScreenModal).screen
+        _ = form.view
+        XCTAssertFalse(Platform.current.application.deviceModelName.isEmpty)
+        XCTAssertEqual(form.loomView?.runtime.value(of: "systemName")?.asString, Platform.current.application.deviceModelName)
     }
 
     func testAClickSaysThatTheBotIsNotThere() throws {

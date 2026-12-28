@@ -71,12 +71,6 @@ public struct ParsedWalletUrl {
     public let address: String
     public let amount: Int64?
     public let comment: String?
-
-    public init(address: String, amount: Int64?, comment: String?) {
-        self.address = address
-        self.amount = amount
-        self.comment = comment
-    }
 }
 
 public func parseWalletUrl(_ url: URL) -> ParsedWalletUrl? {

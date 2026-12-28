@@ -1308,23 +1308,6 @@ fn geom_query(id: u64, input: &[u8], output: &mut [u8]) -> bool {
         }
         return write_words(output, &[location.map(point, old_h, new_h) as u64]);
     }
-    if op == 21 {
-        let Some(location) = reader.location() else {
-            return false;
-        };
-        let (Some(member_off), Some(point), Some(run_h), Some(new_h)) =
-            (reader.i64(), reader.i64(), reader.i64(), reader.i64())
-        else {
-            return false;
-        };
-        if !reader.is_empty() {
-            return false;
-        }
-        return write_words(
-            output,
-            &[location.map_into_regroup(member_off, point, run_h, new_h) as u64],
-        );
-    }
     let Some(kept) = find::<Mutex<RowGeometry>>(id) else {
         return false;
     };
@@ -1467,26 +1450,6 @@ fn geom_query(id: u64, input: &[u8], output: &mut [u8]) -> bool {
             );
             write_hit(chunks, geometry.previous(&probe))
         }
-        12 => {
-            let (Some(y), Some(limit_raw)) = (reader.i64(), reader.i64()) else {
-                return false;
-            };
-            if !reader.is_empty() {
-                return false;
-            }
-            let limit = usize::try_from(limit_raw).unwrap_or(0);
-            write_hit(chunks, geometry.first_reading_anchor(y, limit))
-        }
-        13 => {
-            let Some(limit_raw) = reader.i64() else {
-                return false;
-            };
-            if !reader.is_empty() {
-                return false;
-            }
-            let limit = usize::try_from(limit_raw).unwrap_or(0);
-            write_hit(chunks, geometry.last_pin_target(limit))
-        }
         14 => {
             let (Some(major), Some(minor_raw)) = (reader.i64(), reader.i64()) else {
                 return false;
@@ -1511,15 +1474,6 @@ fn geom_query(id: u64, input: &[u8], output: &mut [u8]) -> bool {
             }
             let range = geometry.scroll_range(frame);
             write_words(output, &[*range.start() as u64, *range.end() as u64])
-        }
-        16 => {
-            let Some(frame) = reader.placement_frame() else {
-                return false;
-            };
-            if !reader.is_empty() {
-                return false;
-            }
-            write_words(output, &[geometry.pin_offset(frame) as u64])
         }
         17 => {
             let (Some(anchor), Some(lines)) = (reader.anchor(), reader.lines()) else {
@@ -1656,16 +1610,6 @@ fn geom_mutate(id: u64, input: &[u8], output: &mut [u8]) -> bool {
                 return false;
             };
             write_hit(chunks, geometry.remove(RowKey::new(key)))
-        }
-        2 => {
-            let Some(key) = reader.i64() else {
-                return false;
-            };
-            if !reader.is_empty() || !output.is_empty() {
-                return false;
-            }
-            geometry.remove_single(RowKey::new(key));
-            true
         }
         3 => {
             let (Some(lower_raw), Some(upper_raw)) = (reader.i64(), reader.i64()) else {

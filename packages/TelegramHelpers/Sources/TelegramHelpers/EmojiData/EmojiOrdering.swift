@@ -35,12 +35,6 @@ public struct EmojiOrdering: Equatable {
     public let categories: [[String]]
     public let excluded: [String]
 
-    public init(version: Int, categories: [[String]], excluded: [String]) {
-        self.version = version
-        self.categories = categories
-        self.excluded = excluded
-    }
-
     public static let bundled = EmojiOrdering(
         version: EmojiOrderingTable.version,
         categories: EmojiOrderingTable.categories.map(EmojiOrdering.split),

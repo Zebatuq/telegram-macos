@@ -36,16 +36,6 @@ struct ReferenceGeometry {
         return row(atIndex: last)
     }
 
-    func firstReadingAnchor(atOrBelow y: Px, scanLimit: Int) -> RowHit? {
-        guard scanLimit > 0, let start = y < 0 ? 0 : row(at: y)?.index else { return nil }
-        return rows.indices.dropFirst(start).prefix(scanLimit).first { rows[$0].heightPx > 0 && rows[$0].flags.isDisjoint(with: .readingExcluded) }.flatMap(row(atIndex:))
-    }
-
-    func lastPinTarget(scanLimit: Int) -> RowHit? {
-        guard scanLimit > 0 else { return nil }
-        return rows.indices.reversed().prefix(scanLimit).first { !rows[$0].flags.contains(.sponsored) }.flatMap(row(atIndex:))
-    }
-
     @discardableResult
     mutating func insert(_ input: [RowSpec], at index: Int) -> Int {
         var seen = Set(rows.map(\.key))

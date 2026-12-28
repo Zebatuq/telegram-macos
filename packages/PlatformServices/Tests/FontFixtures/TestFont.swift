@@ -22,6 +22,14 @@ public struct TestFont {
         (self.family, self.style, self.postScript, self.advance, self.format) = (family, style, postScript, advance, format)
     }
 
+    public init(family: String, pictures: [String]) {
+        self.init(family: family, postScript: family, advance: 1000)
+        for scalars in pictures.map({ String.UnicodeScalarView($0.unicodeScalars.filter { $0 != "\u{FE0F}" }) }).sorted(by: { $0.count > $1.count }) {
+            for scalar in scalars where glyphs[scalar] == nil { add(scalar) }
+            if scalars.count > 1 { join(String(scalars)) }
+        }
+    }
+
     public mutating func add(_ scalar: Unicode.Scalar, as other: String? = nil) {
         glyphs[scalar] = other.flatMap { joined[$0] } ?? count
         if other == nil { count += 1 }

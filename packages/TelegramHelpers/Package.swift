@@ -42,6 +42,7 @@ let package = Package(
             name: "TelegramHelpersTests",
             dependencies: [
                 "TelegramHelpers",
+                .product(name: "FontFixtures", package: "PlatformServices"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"), .product(name: "BoundedInflate", package: "BoundedInflate"), .product(name: "ContentDigest", package: "BoundedInflate"),

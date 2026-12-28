@@ -90,14 +90,6 @@ public struct NavigationStart: Hashable {
     public var style: NavigationStyle
     public var curve: MotionCurve
     public var towardNewestEdge: Bool
-
-    public init(id: IntentId, targetOffsetPx: Px, style: NavigationStyle, curve: MotionCurve, towardNewestEdge: Bool) {
-        self.id = id
-        self.targetOffsetPx = targetOffsetPx
-        self.style = style
-        self.curve = curve
-        self.towardNewestEdge = towardNewestEdge
-    }
 }
 
 public enum NavigationStyle: UInt8, Hashable {

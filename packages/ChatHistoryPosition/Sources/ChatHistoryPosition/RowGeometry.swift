@@ -97,16 +97,6 @@ struct RowGeometry {
     func next(after hit: RowHit) -> RowHit? { queryHit([10, UInt64(bitPattern: hit.key.raw)]) }
     func previous(before hit: RowHit) -> RowHit? { queryHit([11, UInt64(bitPattern: hit.key.raw)]) }
 
-    func firstReadingAnchor(atOrBelow y: Px, scanLimit: Int) -> RowHit? {
-        guard scanLimit > 0 else { return nil }
-        return queryHit([12, UInt64(bitPattern: y), UInt64(scanLimit)])
-    }
-
-    func lastPinTarget(scanLimit: Int) -> RowHit? {
-        guard scanLimit > 0 else { return nil }
-        return queryHit([13, UInt64(scanLimit)])
-    }
-
     func lowerBound(order: HistoryOrder) -> RowHit? {
         queryHit([14, UInt64(bitPattern: order.major), UInt64(bitPattern: Int64(order.minor))])
     }
@@ -158,13 +148,6 @@ struct RowGeometry {
         var out: [UInt64] = [0, 0, 0, 0, 0, 0, 0]
         guard telegram_chat_position_geom_mutate(storage.id, input, 16, &out, 56) == TELEGRAM_RUST_DONE, out[0] != 0 else { return nil }
         return PositionCodec.decodeHit(out, at: 1)
-    }
-
-    mutating func removeSingle(_ key: RowKey) {
-        makeUnique()
-        let input: [UInt64] = [2, UInt64(bitPattern: key.raw)]
-        var none: [UInt8] = []
-        _ = telegram_chat_position_geom_mutate(storage.id, input, 16, &none, 0)
     }
 
     mutating func removeRange(_ indices: Range<Int>) {

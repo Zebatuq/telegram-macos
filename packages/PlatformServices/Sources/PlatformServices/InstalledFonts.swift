@@ -12,25 +12,27 @@ public final class InstalledFonts: PlatformFonts {
     private let directories: [String]
     private let emojiFamilies: [String]
     private let textFamilies: [String]
+    private let emojiFallbacks: [String]
     private let fallbackFamilies: [String]
     private let lock = NSLock()
     private var catalog: (handle: OpenTypeHandle, emojiPlaces: [UInt64])?
     private var listed: [Face] = []
     private var fonts: [PlatformFontFile: OpenTypeFont?] = [:]
 
-    public init(directories: [String], emoji: [String], text: [String], fallbacks: [String] = []) {
-        (self.directories, emojiFamilies, textFamilies, fallbackFamilies) = (directories, emoji, text, fallbacks)
+    public init(directories: [String], emoji: [String], text: [String], emojiFallbacks: [String] = [], fallbacks: [String] = []) {
+        (self.directories, emojiFamilies, textFamilies, self.emojiFallbacks, fallbackFamilies) = (directories, emoji, text, emojiFallbacks, fallbacks)
     }
 
     public func typeface(named name: String?, size: CGFloat) -> PlatformTypeface {
         let isEmoji = name == Self.emojiName
-        let (text, emoji) = lock.withLock { () -> (Typeface.Source?, Typeface.Source?) in
+        let (text, emoji) = lock.withLock { () -> (Typeface.Source?, [Typeface.Source]) in
             installed()
-            return (source((isEmoji ? [] : [name].compactMap { $0 }) + textFamilies), source(emojiFamilies) ?? (catalog?.emojiPlaces ?? []).lazy.compactMap { self.font(at: self.listed[Int($0)].file) }.first.map { (Self.emojiName, $0) })
+            let first = source(emojiFamilies)?.font ?? (catalog?.emojiPlaces ?? []).lazy.compactMap { self.font(at: self.listed[Int($0)].file) }.first
+            return (source((isEmoji ? [] : [name].compactMap { $0 }) + textFamilies), pictures([first] + emojiFallbacks.map { source([$0])?.font }))
         }
-        guard let font = (isEmoji ? emoji : text ?? emoji)?.font else { return Platform.headless().fonts.typeface(named: name, size: size) }
+        guard !emoji.isEmpty || !isEmoji && text != nil else { return Platform.headless().fonts.typeface(named: name, size: size) }
         let fallbacks = fallbackFamilies.lazy.compactMap { [self] family in lock.withLock { source([family]) } }
-        return Typeface(font: font, isEmoji: isEmoji, text: text, emoji: emoji.map { (Self.emojiName, $0.font) }, fallbacks: AnySequence(fallbacks), size: size)
+        return Typeface(isEmoji: isEmoji, text: text, emoji: emoji, fallbacks: AnySequence(fallbacks), size: size)
     }
 
     func installedFaces() -> [Face] {
@@ -45,8 +47,15 @@ public final class InstalledFonts: PlatformFonts {
         return names.lazy.compactMap { [self] name -> Typeface.Source? in
             let input = Array(name.decomposedStringWithCanonicalMapping.utf8); var index: UInt64 = .max
             guard telegram_installed_fonts_named(catalog.handle.id, input, input.count, &index, 8) == TELEGRAM_RUST_DONE, index < UInt64(listed.count) else { return nil }
-            return font(at: listed[Int(index)].file).map { (name, $0) }
+            return font(at: listed[Int(index)].file).map { (name, $0, 0) }
         }.first
+    }
+
+    private func pictures(_ fonts: [OpenTypeFont?]) -> [Typeface.Source] {
+        fonts.compactMap { $0 }.reduce(into: []) { pictures, font in
+            let first = Typeface.glyphCount(pictures)
+            if first == 0 || first + font.glyphNames.count < 1 << 16 { pictures.append((Self.emojiName, font, UInt16(first))) }
+        }
     }
 
     private func font(at place: PlatformFontFile) -> OpenTypeFont? {
@@ -93,24 +102,27 @@ public final class InstalledFonts: PlatformFonts {
     }
 
     private final class Typeface: PlatformTypeface {
-        typealias Source = (name: String, font: OpenTypeFont)
+        typealias Source = (name: String, font: OpenTypeFont, first: UInt16)
 
-        private let font: OpenTypeFont
         private let isEmoji: Bool
         private let text: Source?
-        private let emoji: Source?
+        private let emoji: [Source]
         private let fallbacks: AnySequence<Source>
         private let size: CGFloat
 
-        init(font: OpenTypeFont, isEmoji: Bool, text: Source?, emoji: Source?, fallbacks: AnySequence<Source>, size: CGFloat) {
-            (self.font, self.isEmoji, self.text, self.emoji, self.fallbacks, self.size) = (font, isEmoji, text, emoji, fallbacks, size)
+        init(isEmoji: Bool, text: Source?, emoji: [Source], fallbacks: AnySequence<Source>, size: CGFloat) {
+            (self.isEmoji, self.text, self.emoji, self.fallbacks, self.size) = (isEmoji, text, emoji, fallbacks, size)
         }
 
-        var glyphCount: Int { font.glyphNames.count }
+        static func glyphCount(_ sources: [Source]) -> Int { sources.reduce(0) { $0 + $1.font.glyphNames.count } }
+
+        private var named: [Source] { isEmoji ? emoji : text.map { [$0] } ?? emoji }
+        var glyphCount: Int { Self.glyphCount(named) }
 
         func glyphName(_ glyph: UInt16) -> String? {
-            let index = Int(glyph)
-            return index < glyphCount && !font.glyphNames[index].isEmpty ? font.glyphNames[index] : nil
+            guard let source = named.last(where: { $0.first <= glyph }) else { return nil }
+            let names = source.font.glyphNames, index = Int(glyph - source.first)
+            return index < names.count && !names[index].isEmpty ? names[index] : nil
         }
 
         func runs(in text: String) -> [(font: String, glyphs: [UInt16])] {
@@ -125,8 +137,8 @@ public final class InstalledFonts: PlatformFonts {
         private func shape(_ character: Character) -> (font: String, glyphs: [UInt16], width: CGFloat) {
             let scalars = character.unicodeScalars
             let isPicture = isEmoji || !scalars.contains("\u{FE0E}") && scalars.contains { $0.properties.isEmojiPresentation || ["\u{200D}", "\u{20E3}", "\u{FE0F}"].contains($0) }
-            for source in [AnySequence((isPicture ? [emoji, text] : [text, emoji]).compactMap { $0 }), fallbacks].joined() {
-                if let (glyphs, width) = source.font.shape(character) { return (source.name, glyphs, width) }
+            for source in [AnySequence(isPicture ? emoji + [text].compactMap { $0 } : [text].compactMap { $0 } + emoji), fallbacks].joined() {
+                if let (glyphs, width) = source.font.shape(character) { return (source.name, glyphs.map { $0 &+ source.first }, width) }
             }
             let missing = scalars.filter { !$0.properties.isDefaultIgnorableCodePoint }.count
             return ("LastResort", [UInt16](repeating: 1, count: missing), CGFloat(missing))

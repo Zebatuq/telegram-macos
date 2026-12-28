@@ -3,9 +3,16 @@ import PlatformMac
 #endif
 import XCTest
 import ContentDigest
+import FontFixtures
 @testable import TelegramHelpers
 
 final class EmojiDataTests: XCTestCase {
+    override func setUpWithError() throws {
+        let known = EmojiOrdering.bundled.categories.joined() + EmojiOrdering.bundled.excluded, new = ["👨‍🧒", "👩‍🧒", "🧑‍👦", "🧑‍👧", "🧑‍🧑‍👦"]
+        let people = known.map(\.unicodeScalars).filter { ["👍", "🏇", "🛀", "👩\u{200D}🚀"].contains(String($0)) || $0.contains("\u{2640}") || $0.contains("\u{2642}") }
+        try useEmojiFont(with: known + new + (0x1F3FB ... 0x1F3FF).compactMap(Unicode.Scalar.init).flatMap { tone in people.map { String($0.prefix(1)) + String(tone) + String($0.dropFirst()) } })
+    }
+
     private func emoji264() throws -> [[String]] {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/emoji264.txt")
         let text = try String(contentsOf: url)
@@ -19,14 +26,7 @@ final class EmojiDataTests: XCTestCase {
         return (inventory, Date().timeIntervalSince(start))
     }()
 
-    private func requireEmojiFont() throws {
-        #if !os(macOS)
-        try XCTSkipIf(GlyphChecker().font.glyphCount == 0, "needs the Apple Color Emoji font")
-        #endif
-    }
-
-    func testGlyphCheckerKeepsFontAndSequenceBoundariesAcrossChecks() throws {
-        try requireEmojiFont()
+    func testGlyphCheckerKeepsFontAndSequenceBoundariesAcrossChecks() {
         let checker = GlyphChecker()
         for _ in 0 ..< 2 {
             XCTAssertTrue(checker.isSingleGlyph("😀"))
@@ -39,8 +39,7 @@ final class EmojiDataTests: XCTestCase {
         }
     }
 
-    func testSharedGlyphComponentsDoNotChangeSequenceAcceptance() throws {
-        try requireEmojiFont()
+    func testSharedGlyphComponentsDoNotChangeSequenceAcceptance() {
         let checker = GlyphChecker()
         let sequences = ["🫱🏻‍🫲🏿", "🫱🏻‍🫲🏽", "🫱🏽‍🫲🏿", "👩🏾‍🤝‍👨🏻", "🧑🏻‍🤝‍🧑🏿", "🫱🏻🫲🏿", "🫱🏻", "🫱🏻A", "😀😀", "😀"]
         let expected = sequences.map { GlyphChecker().isSingleGlyph($0) }
@@ -73,7 +72,6 @@ final class EmojiDataTests: XCTestCase {
     }
 
     func testFontInventoryCoversEmoji264() throws {
-        try requireEmojiFont()
         let (inventory, duration) = EmojiDataTests.sharedInventory
         let missing = try emoji264().joined().filter { inventory.sequences[EmojiOrdering.key($0)] == nil }
         print("font inventory: \(inventory.sequences.count) emoji in \(Int(duration * 1000)) ms; missing from emoji264: \(missing.joined(separator: " "))")
@@ -81,7 +79,6 @@ final class EmojiDataTests: XCTestCase {
     }
 
     func testFontInventoryCoversEveryOlderList() throws {
-        try requireEmojiFont()
         let inventory = EmojiDataTests.sharedInventory.0
         for name in ["emoji", "emoji1014", "emoji1016", "emoji14", "emoji144"] {
             let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/\(name).txt")
@@ -93,7 +90,6 @@ final class EmojiDataTests: XCTestCase {
     }
 
     func testPanelKeepsEmoji264OrderOnThisSystem() throws {
-        try requireEmojiFont()
         let panel = EmojiPanel.build(ordering: .bundled, inventory: EmojiDataTests.sharedInventory.0)
         let lists = try emoji264()
         for (index, list) in lists.enumerated() {
@@ -168,8 +164,7 @@ final class EmojiDataTests: XCTestCase {
         XCTAssertEqual(cached.panel(), expected)
     }
 
-    func testExplicitlyOrderedSkinTonesStayInThePanel() throws {
-        try requireEmojiFont()
+    func testExplicitlyOrderedSkinTonesStayInThePanel() {
         let order = EmojiOrdering(version: 1, categories: [["👍🏿", "👩🏽‍🚀"], [], [], [], [], [], [], []], excluded: ["👍"])
         let inventory = EmojiPanelStore.enumerateFont(order, panelOnly: false)
         let filtered = EmojiPanelStore.enumerateFont(order, panelOnly: true)
@@ -198,6 +193,25 @@ final class EmojiDataTests: XCTestCase {
         _ = EmojiPanelStore(directory: directory, osBuild: { "25B200" }, enumerate: enumerate).panel()
         XCTAssertEqual(builds, 2)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { $0.hasPrefix("panel-") }.count, 1)
+    }
+
+    func testASavedPanelBelongsToTheEmojiFontsItWasBuiltWith() throws {
+        let faces = TestFont(family: "Faces", pictures: ["😀"]), flags = TestFont(family: "Flags", pictures: ["🇺🇳"])
+        let builds = try [[], [faces], [faces, flags]].map { fonts in
+            try useFonts(fonts)
+            return EmojiPanelStore.systemBuild()
+        }
+        XCTAssertEqual(Set(builds).count, 3)
+    }
+
+    func testOnlyWhatTheFontDrawsAsOnePictureIsOffered() throws {
+        func offered(_ fonts: TestFont...) throws -> Set<String> {
+            try useFonts(fonts)
+            return Set(EmojiPanelStore.enumerateFont(.bundled, panelOnly: true).sequences.values)
+        }
+        XCTAssertEqual(try offered(TestFont(family: "Faces", pictures: ["🧑‍🧒", "😀"]), TestFont(family: "Flags", pictures: ["🇺🇳", "🏴󠁧󠁢󠁥󠁮󠁧󠁿"])), ["🧑‍🧒", "🧑", "🧒", "😀", "🇺🇳", "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "🏴"])
+        XCTAssertEqual(try offered(TestFont(family: "Faces", pictures: ["🏴"]), TestFont(family: "Flags", pictures: ["🏴󠁧󠁢󠁥󠁮󠁧󠁿"])), ["🏴"])
+        XCTAssertEqual(try offered(), [])
     }
 
     func testEnumerationRunsOffMain() {

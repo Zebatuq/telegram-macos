@@ -133,6 +133,21 @@ final class OpenTypeFontTests: XCTestCase {
         return try XCTUnwrap(OpenTypeFace.faces { Array(bytes[$0..<$0 + $1]) }.first).names.family
     }
 
+    func testFlagsFromAFontOfTheirOwnAreEmojiToo() throws {
+        try useFonts([TestFont(family: "Faces", pictures: ["😀"]), TestFont(family: "Flags", pictures: ["🇺🇳"])])
+        let typeface = Platform.current.fonts.typeface(named: "AppleColorEmoji", size: 20)
+        XCTAssertEqual(typeface.runs(in: "😀🇺🇳").map(\.font), ["AppleColorEmoji"])
+        XCTAssertEqual(typeface.runs(in: "😀🇺🇳").flatMap(\.glyphs).map(typeface.glyphName), ["u1F600", "u1F1FA_u1F1F3"])
+    }
+
+    func testAnEmojiFontIsLeftOutWhenItsGlyphsHaveNoNumbersLeft() throws {
+        func pictures(from first: UInt32) -> [String] { (first ..< first + 40_000).compactMap(Unicode.Scalar.init).map(String.init) }
+        try useFonts([TestFont(family: "Faces", pictures: pictures(from: 0x20000)), TestFont(family: "Flags", pictures: pictures(from: 0x30000))])
+        let typeface = Platform.current.fonts.typeface(named: "AppleColorEmoji", size: 20)
+        XCTAssertEqual(typeface.glyphCount, 40_001)
+        XCTAssertFalse(typeface.renders("\u{30000}"))
+    }
+
     func testManyLongNamesAreCutShort() throws {
         let name = [UInt8](repeating: 0x61, count: 1_000)
         XCTAssertEqual(try families([(1, 0)], name).map(\.utf8.count), [1_000])

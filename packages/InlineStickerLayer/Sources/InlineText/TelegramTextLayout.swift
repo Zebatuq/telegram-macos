@@ -27,12 +27,6 @@ public final class TelegramTextLayout {
         public let range: NSRange
         public let rect: CGRect
         public let value: Any
-
-        public init(range: NSRange, rect: CGRect, value: Any) {
-            self.range = range
-            self.rect = rect
-            self.value = value
-        }
     }
 
     public static let quoteHeaderHeight: CGFloat = 20

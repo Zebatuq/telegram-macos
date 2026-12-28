@@ -4,10 +4,12 @@ import TelegramCore
 import TelegramHelpers
 import TelegramTheme
 
-let emojiesInstance: [Int: [String]] = {
+let emojiesInstance = emojiCategories(of: .shared)
+
+func emojiCategories(of store: EmojiPanelStore) -> [Int: [String]] {
     assert(!Thread.isMainThread)
-    return Dictionary(uniqueKeysWithValues: zip(1...8, EmojiPanelStore.shared.panel().categories))
-}()
+    return Dictionary(uniqueKeysWithValues: zip(1...8, store.panel().categories))
+}
 
 public enum EmojiesControllerMode: String {
     case emoji

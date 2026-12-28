@@ -138,12 +138,7 @@ struct GeometryDifferential {
             }
             if let f = same(geometry.lowerBound(order: probe), reference.lowerBound(order: probe), "lowerBound") { return f }
         }
-        for _ in 0..<4 {
-            let y = rng.px(-5...(total + 5)), limit = rng.chance(0.5) ? 64 : rng.int(1...4)
-            if let f = same(geometry.firstReadingAnchor(atOrBelow: y, scanLimit: limit), reference.firstReadingAnchor(atOrBelow: y, scanLimit: limit), "anchor") { return f }
-        }
-        let pinLimit = rng.chance(0.5) ? 64 : rng.int(1...3)
-        return same(geometry.lastPinTarget(scanLimit: pinLimit), reference.lastPinTarget(scanLimit: pinLimit), "lastPinTarget")
+        return nil
     }
 
     func compareFully() -> String? {

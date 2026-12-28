@@ -3,10 +3,6 @@ import Foundation
 public struct EmojiPanel: Codable, Equatable {
     public let categories: [[String]]
 
-    public init(categories: [[String]]) {
-        self.categories = categories
-    }
-
     public static func build(ordering: EmojiOrdering, inventory: EmojiFontInventory) -> EmojiPanel {
         var categories = [[String]](repeating: [], count: ordering.categories.count)
         let orderedCount = ordering.categories.reduce(0) { $0 + $1.count }
@@ -102,7 +98,7 @@ public final class EmojiPanelStore {
     }
 
     public static func systemBuild() -> String {
-        ProcessInfo.processInfo.operatingSystemVersionString.filter { $0.isASCII && ($0.isNumber || $0.isLetter || $0 == ".") }
+        ProcessInfo.processInfo.operatingSystemVersionString.filter { $0.isASCII && ($0.isNumber || $0.isLetter || $0 == ".") } + "-\(GlyphChecker().font.glyphCount)"
     }
 
     static func enumerateFont(_ ordering: EmojiOrdering, panelOnly: Bool) -> EmojiFontInventory {

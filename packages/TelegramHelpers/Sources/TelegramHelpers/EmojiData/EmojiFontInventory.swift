@@ -5,16 +5,13 @@ import TelegramRust
 public struct EmojiFontInventory {
     public let sequences: [String: String]
 
-    public init(sequences: [String: String]) {
-        self.sequences = sequences
-    }
-
     private static let zwj = Unicode.Scalar(0x200D)!
     private static let vs16 = Unicode.Scalar(0xFE0F)!
     private static let tones: [Unicode.Scalar] = (0x1F3FB ... 0x1F3FF).map { Unicode.Scalar($0)! }
 
     static func load(canonical: [String: String], panelOnly: Bool) -> EmojiFontInventory {
         let checker = GlyphChecker()
+        guard checker.font.glyphCount > 0 else { return EmojiFontInventory(sequences: [:]) }
         var result: [String: String] = [:]
         result.reserveCapacity(panelOnly ? max(canonical.count, 1800) : 3800)
         let skipSkinTones = panelOnly && !canonical.keys.contains { !EmojiPanel.isPanelCandidate($0) }
@@ -148,7 +145,8 @@ final class GlyphChecker {
 
     func isSingleGlyph(_ value: String) -> Bool {
         let runs = font.runs(in: value), glyphs = runs.flatMap(\.glyphs)
-        guard (1 ... 4).contains(glyphs.count), !glyphs.contains(0), runs.allSatisfy({ $0.font == "AppleColorEmoji" }) else { return false }
+        guard (1 ... 4).contains(glyphs.count), !glyphs.contains(0), runs.allSatisfy({ $0.font == "AppleColorEmoji" }),
+              value.unicodeScalars.last != "\u{E007F}" || glyphs != font.runs(in: String(value.unicodeScalars.prefix(1))).flatMap(\.glyphs) else { return false }
         return glyphs.count == 1 || glyphs.allSatisfy { glyph in
             if let isComponent = isComponentByGlyph[glyph] { return isComponent }
             guard let name = font.glyphName(glyph) else { return false }

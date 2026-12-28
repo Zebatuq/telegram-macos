@@ -41,7 +41,9 @@ public func telegramAndroidMain() {
         })
         panels.prefersMediaPicker = true
         panels.choosesFoldersWithFiles = true
-        Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(helpers: helpers), filePanels: panels, input: WindowInput.start(), films: StartFilms.make()))
+        let fonts = InstalledFonts(directories: [(environment["ANDROID_ROOT"] ?? "/system") + "/fonts"], emoji: ["Noto Color Emoji"], text: ["Roboto"],
+                                   emojiFallbacks: ["Noto Color Emoji Flags", "SamsungColorEmoji"], fallbacks: ["Noto Sans Symbols", "Noto Sans Canadian Aboriginal", "Noto Sans Vai", "Noto Sans CJK JP"])
+        Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(helpers: helpers), filePanels: panels, input: WindowInput.start(), fonts: PlatformInstalledFonts(fonts, families: ["Roboto"], monospacedFamilies: ["Droid Sans Mono"]), films: StartFilms.make()))
         let program = try LoomHostProgram(TelegramStart.windowArguments(arguments, keptIn: folder), size: TelegramStart.size)
         let start = try TelegramStart(folder: isSample ? files.appendingPathComponent("sample") : folder, size: program.size, usesTestServers: usesTestServers, warn: { loom_android_log($0) })
         start.start(sample: isSample ? files.appendingPathComponent("sample-media").path : nil)

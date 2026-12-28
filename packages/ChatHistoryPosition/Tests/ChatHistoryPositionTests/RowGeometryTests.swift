@@ -51,7 +51,7 @@ final class RowGeometryTests: XCTestCase {
         moveRow(&rows, specs[0].key, toIndex: rows.count - 1); check(rows)
         _ = rows.replaceHeight(specs[2].key, 0); rows.setFlags(specs[0].key, .sponsored); check(rows)
         XCTAssertTrue(rows.rename(specs[0].key, to: RowKey(100))); check(rows)
-        rows.removeSingle(RowKey(100)); check(rows)
+        rows.remove(RowKey(100)); check(rows)
         rows.insert([specs[0]], at: rows.count); check(rows)
         rows.removeRange(12..<rows.count); check(rows)
         rows.replaceAll([]); check(rows)
@@ -156,7 +156,7 @@ final class RowGeometryTests: XCTestCase {
         XCTAssertEqual(frag.totalPx, 0)
     }
 
-    func testZeroHeightEdgesAndScanLimits() throws {
+    func testZeroHeightEdges() throws {
         var empty = RowGeometry()
         XCTAssertNil(empty.row(at: 0)); XCTAssertNil(empty.first()); XCTAssertNil(empty.last()); XCTAssertEqual(empty.totalPx, 0)
         empty.removeRange(0..<3); XCTAssertEqual(empty.count, 0)
@@ -179,14 +179,6 @@ final class RowGeometryTests: XCTestCase {
                 XCTAssertTrue(y < 0 || y >= geometry.totalPx)
             }
         }
-        XCTAssertNil(geometry.firstReadingAnchor(atOrBelow: -10, scanLimit: 0))
-        XCTAssertNil(geometry.firstReadingAnchor(atOrBelow: -10, scanLimit: 5))
-        XCTAssertEqual(geometry.firstReadingAnchor(atOrBelow: -10, scanLimit: 6)?.key, RowKey(5))
-        XCTAssertEqual(geometry.firstReadingAnchor(atOrBelow: try XCTUnwrap(geometry.topPx(of: RowKey(10))), scanLimit: 3)?.key, RowKey(12))
-        XCTAssertNil(geometry.firstReadingAnchor(atOrBelow: geometry.totalPx, scanLimit: 64))
-        XCTAssertNil(geometry.lastPinTarget(scanLimit: 0))
-        XCTAssertNil(geometry.lastPinTarget(scanLimit: 4))
-        XCTAssertEqual(geometry.lastPinTarget(scanLimit: 5)?.key, RowKey(19))
         XCTAssertNil(geometry.next(after: geometry.last()!))
         XCTAssertNil(geometry.previous(before: geometry.first()!))
 
